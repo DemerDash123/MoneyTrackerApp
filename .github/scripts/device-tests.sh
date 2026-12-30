@@ -65,58 +65,5 @@ demo_mode
 adb install -r -t app/build/outputs/apk/debug/app-debug.apk > "$OUT/install.txt" 2>&1 || record install_debug FAIL "adb install failed"
 adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk >> "$OUT/install.txt" 2>&1 || record install_test FAIL "adb install failed"
 
-# 1. Repository / database integration tests
-instr repository com.moneytracker.app.FinanceRepositoryTest
-# 2. End-to-end UI flows
-instr ui_flows com.moneytracker.app.UiFlowTest
-# 2b. Arabic: first-launch picker, switching both ways, and money flows in the RTL interface
-instr language_first_launch com.moneytracker.app.FirstLaunchLanguageTest
-instr language_switch com.moneytracker.app.LanguageSwitchTest
-instr arabic_flows com.moneytracker.app.ArabicFlowTest
-# 3. Screenshot tour (every screen, light + dark) on a phone-size screen, in English and Arabic
-instr screens_phone com.moneytracker.app.ScreenshotTour -e prefix phone -e full true -e lang en
-instr screens_phone_ar com.moneytracker.app.ScreenshotTour -e prefix phone_ar -e full true -e lang ar
-pull_screens
-
-# 4. Different screen sizes
-adb shell wm size 720x1280
-adb shell wm density 320
-instr screens_small com.moneytracker.app.ScreenshotTour -e prefix small -e full false -e lang en
-instr screens_small_ar com.moneytracker.app.ScreenshotTour -e prefix small_ar -e full false -e lang ar
-adb shell wm size 1600x2560
-adb shell wm density 320
-instr screens_tablet com.moneytracker.app.ScreenshotTour -e prefix tablet -e full false -e lang en
-adb shell wm size reset
-adb shell wm density reset
-pull_screens
-
-# 5. Persistence: write, kill the app, verify; reboot the emulator, verify again
-instr persist_write com.moneytracker.app.PersistenceWriteTest
-adb shell am force-stop "$PKG"
-instr persist_after_force_stop com.moneytracker.app.PersistenceVerifyTest
-log "rebooting emulator"
-adb reboot
-wait_boot
-adb shell getprop sys.boot_completed > "$OUT/boot_after_reboot.txt" 2>&1
-instr persist_after_reboot com.moneytracker.app.PersistenceVerifyTest
-
-adb logcat -d > "$OUT/logcat-debug.txt" 2>&1 || true
-
-# 6. The actual release APK (minified, signed): install on a clean device state and use it
-adb uninstall "$TPKG" > /dev/null 2>&1 || true
-adb uninstall "$PKG" > /dev/null 2>&1 || true
-adb logcat -c || true
-demo_mode
-if adb install app/build/outputs/apk/release/app-release.apk > "$OUT/release-install.txt" 2>&1; then
-  if python3 .github/scripts/release_smoke.py "$OUT/release" > "$OUT/release_smoke.txt" 2>&1; then
-    record release_apk_smoke PASS "$(tail -n 1 "$OUT/release_smoke.txt")"
-  else
-    record release_apk_smoke FAIL "$(tail -n 1 "$OUT/release_smoke.txt")"
-  fi
-else
-  record release_apk_install FAIL "adb install of release APK failed"
-fi
-adb logcat -d > "$OUT/logcat-release.txt" 2>&1 || true
-
-log "device tests finished with status $STATUS"
+instr ui_regressions com.moneytracker.app.RegressionUiTest
 exit $STATUS

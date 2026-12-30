@@ -69,6 +69,11 @@ Covered by `LedgerTest` (pure logic) and repeated against the real database in `
 - A file-based Room database closed and reopened: identical.
 - All screens rendered without errors on a phone, a small phone (360×640 dp) and a tablet (800×1280 dp), in light mode, and the main screens in dark mode. Screenshots: [`docs/screenshots`](screenshots).
 
+### Version 1.2.0
+- `RecurringRepositoryTest`: missed dates are added once, a payment waits for money, pause/skip/delete, undo restores exactly, no money stays in deleted categories, and a version 1 database is upgraded without losing data.
+- `RegressionUiTest`: one test per fixed bug (tabs, fast double taps, `0,500`, undo, Arabic search, calendar, suggestions, launcher shortcut).
+- The Home-tab and blank-page tests were also run against 1.1.0, where they fail.
+
 ### Arabic language (v1.1.0)
 - **Completeness:** a unit test reads every text in the string table and fails if any Arabic text is missing, still in English, or identical to the English one. The table itself is an abstract class, so a text without an Arabic version doesn't even compile.
 - **Formatting:** Arabic month and day names with Western digits, Arabic plural forms (معاملة واحدة / معاملتان / 5 معاملات / 24 معاملة), amounts wrapped in bidi isolates so "−7.000 OMR" never turns around inside Arabic text, and amounts typed with Arabic-Indic digits (٢٥ = 25).

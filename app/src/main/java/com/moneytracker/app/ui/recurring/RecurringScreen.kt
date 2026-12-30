@@ -118,7 +118,7 @@ fun RecurringScreen(nav: NavController, vm: RecurringViewModel = viewModel(facto
                 item { AppCard { EmptyState(Icons.Rounded.EventRepeat, S.noRecurring, S.recurringSub) } }
             } else {
                 item {
-                    Text(S.repeatHint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(S.recurringListHint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             items(s.recurring, key = { it.id }) { r ->

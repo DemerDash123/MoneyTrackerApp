@@ -410,6 +410,7 @@ abstract class Strings {
     abstract val doesNotRepeat: String
     abstract fun every(r: RepeatEvery): String
     abstract val repeatHint: String
+    abstract val recurringListHint: String
     abstract val noRecurring: String
     abstract val comingUp: String
     abstract fun nextOn(date: String): String
@@ -822,6 +823,7 @@ object EnStrings : Strings() {
         RepeatEvery.YEARLY -> "Every year"
     }
     override val repeatHint = "Saved now, then added again on each date when you open the app."
+    override val recurringListHint = "Added on each date when you open the app."
     override val noRecurring = "Nothing repeats yet"
     override val comingUp = "Coming up"
     override fun nextOn(date: String) = "Next: $date"
@@ -1241,6 +1243,7 @@ object ArStrings : Strings() {
         RepeatEvery.YEARLY -> "كل سنة"
     }
     override val repeatHint = "تُحفظ الآن، ثم تُضاف من جديد في كل موعد عند فتح التطبيق."
+    override val recurringListHint = "تُضاف في كل موعد عند فتح التطبيق."
     override val noRecurring = "لا توجد معاملات متكررة بعد"
     override val comingUp = "القادم"
     override fun nextOn(date: String) = "التالية: $date"

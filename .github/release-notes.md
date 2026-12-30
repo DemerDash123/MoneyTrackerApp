@@ -1,3 +1,25 @@
+## Money Tracker 1.2.0
+
+**Update:** install the APK below over the version you have. Your data is kept.
+
+**New**
+- Repeating transactions (weekly, monthly, yearly) for salary, rent and subscriptions
+- Undo after deleting a transaction, and "Add again" to copy one
+- Daily allowance on Home, suggestions from descriptions used before
+- Everything above in Arabic and English; Arabic app name on the launcher and an Arabic currency symbol (ر.ع.)
+- Add a transaction on a chosen calendar day; "Add expense" / "Add income" when you long-press the app icon
+
+**Fixed**
+- Home and Settings tabs could reopen another page instead of their own
+- Quickly tapping back or save twice could leave a blank page or record a transaction twice
+- `0,500` was read as 500 instead of 0.500
+- Money could stay hidden in a deleted category after editing one of its old transactions
+- Arabic search now finds different spellings, Arabic digits and transaction types
+- Changing the number of decimals no longer rounds an amount when you edit something else
+- Tapping a selected chart slice clears it; amounts shrink instead of being cut off
+
+---
+
 ## Money Tracker — personal money management for Android
 
 **Install:** download `MoneyTracker-*.apk` below on your Android phone (Android 8.0+), open it, and allow "Install unknown apps" for your browser/files app when asked.

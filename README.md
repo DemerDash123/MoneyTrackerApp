@@ -34,6 +34,10 @@ All screenshots are taken automatically by the test suite on an Android 14 emula
 |---|---|---|---|
 | ![](docs/screenshots/phone_18_home_dark.png) | ![](docs/screenshots/phone_19_statistics_dark.png) | ![](docs/screenshots/phone_20_my_money_dark.png) | ![](docs/screenshots/phone_17_current_money.png) |
 
+| Repeating transactions | |
+|---|---|
+| ![](docs/screenshots/phone_21_recurring.png) | ![](docs/screenshots/phone_ar_21_recurring.png) |
+
 ### Arabic (right-to-left)
 
 | الرئيسية | المعاملات | أموالي | الإحصائيات |
@@ -51,7 +55,9 @@ More (all Arabic screens, small phone and tablet layouts) are in [`docs/screensh
 **Dashboard (Home)**
 - Total balance, available (unallocated) money and allocated money, with an allocation bar
 - This month's income, expenses and remaining money, plus all-time totals
-- Quick actions: Income, Expense, Transfer, Allocate
+- Daily allowance: how much of this month's income you can still spend per day
+- Coming up: the next repeating transactions, and any that are waiting for enough money
+- Quick actions: Income, Expense, Transfer, Allocate (also "Add expense" / "Add income" when you long-press the app icon)
 - Budget alerts, "where your money is" overview of every category, this month's spending donut
 - Recent transactions; everything updates instantly after any change
 
@@ -69,7 +75,14 @@ More (all Arabic screens, small phone and tablet layouts) are in [`docs/screensh
 **Transactions**
 - Income, expenses and transfers in one history, grouped by day with daily totals
 - Search (description, notes, category, amount), filter by type, category and period (today, week, month, last month, year, custom range)
-- Details sheet with edit and delete
+- Search ignores Arabic spelling variants (أ/ا, ة/ه) and accepts Arabic-Indic digits
+- Details sheet with edit, "Add again" (copy) and delete with Undo
+- Descriptions you used before are suggested, together with the category you used
+
+**Repeating transactions**
+- Repeat any new transaction every week, month or year (salary, rent, subscriptions)
+- Due ones are recorded with their own date when you open the app; nothing is ever overdrawn: a payment waits until there is enough money
+- Pause, skip once, change the amount or delete from Settings → Repeating transactions
 
 **Statistics**
 - Interactive donut of where money goes (tap a slice or row to see amount, % and its transactions)

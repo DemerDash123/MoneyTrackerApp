@@ -330,7 +330,7 @@ private fun CurrencyDialog(current: AppSettings, onDismiss: () -> Unit, onSave: 
                     modifier = Modifier.testTag("currencyCode"),
                 )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("OMR" to 3, "AED" to 2, "SAR" to 2, "USD" to 2, "EUR" to 2, "KWD" to 3).forEach { (c, d) ->
+                    listOf("OMR" to 3, "ر.ع." to 3, "AED" to 2, "SAR" to 2, "USD" to 2, "EUR" to 2, "KWD" to 3).forEach { (c, d) ->
                         SuggestionChip(onClick = { code = c; decimals = d }, label = { Text(c) })
                     }
                 }

@@ -166,6 +166,23 @@ class ArabicFlowTest {
         compose.waitForTagContains("availableBalance", "400.000 OMR")
     }
 
+    @Test fun arabicCurrencySymbolAndRepeatingTransactions() {
+        runBlocking { fin.addTransaction(TxDraft(TxType.INCOME, u(50.0), null, null, "", "", System.currentTimeMillis() - 60_000)) }
+        compose.clickTag("nav_settings")
+        compose.clickTag("currencySetting")
+        compose.waitForTag("currencyCode")
+        compose.onNodeWithTag("currencyCode").performTextReplacement("ر.ع.")
+        compose.clickTag("currencySave")
+        compose.waitUntil(5_000) { TestSupport.container.settings.settings.value.currency == "ر.ع." }
+        compose.clickTag("recurringSetting")
+        compose.waitForText(ArStrings.recurring)
+        compose.waitForText(ArStrings.noRecurring)
+        compose.onNodeWithContentDescription(ArStrings.back).performClick()
+        compose.waitForTagGone("recurringList")
+        compose.clickTag("nav_home")
+        compose.waitForTagContains("totalBalance", "50.000 ر.ع.")
+    }
+
     @Test fun arabicValidationMessages() {
         runBlocking { fin.addTransaction(TxDraft(TxType.INCOME, u(50.0), null, null, "", "", System.currentTimeMillis() - 60_000)) }
         compose.clickTag("quickExpense")

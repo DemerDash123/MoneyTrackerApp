@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="app_name">متتبع المال</string>
     <string name="shortcut_expense">إضافة مصروف</string>
     <string name="shortcut_income">إضافة دخل</string>
 </resources>

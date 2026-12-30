@@ -30,6 +30,7 @@ import com.moneytracker.app.AppContainer
 import com.moneytracker.app.core.Dates
 import com.moneytracker.app.data.FinanceSnapshot
 import com.moneytracker.app.data.db.MoneyTransaction
+import com.moneytracker.app.data.db.TxType
 import com.moneytracker.app.domain.DayActivity
 import com.moneytracker.app.domain.PeriodSummary
 import com.moneytracker.app.domain.Reports
@@ -38,6 +39,8 @@ import com.moneytracker.app.i18n.S
 import com.moneytracker.app.i18n.I18n
 import com.moneytracker.app.ui.LocalMoney
 import com.moneytracker.app.ui.Routes
+import com.moneytracker.app.ui.open
+import com.moneytracker.app.ui.goBack
 import com.moneytracker.app.ui.components.*
 import com.moneytracker.app.ui.theme.FinanceTheme
 import kotlinx.coroutines.Dispatchers
@@ -99,7 +102,7 @@ fun CalendarScreen(nav: NavController, vm: CalendarViewModel = viewModel(factory
             TopAppBar(
                 title = { Text(S.calendar) },
                 navigationIcon = {
-                    IconButton(onClick = { nav.popBackStack() }) {
+                    IconButton(onClick = { nav.goBack() }) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = S.back)
                     }
                 },
@@ -107,6 +110,15 @@ fun CalendarScreen(nav: NavController, vm: CalendarViewModel = viewModel(factory
                     TextButton(onClick = { vm.setMonth(YearMonth.now()) }) { Text(S.today) }
                 },
             )
+        },
+        floatingActionButton = {
+            val day = state?.selected
+            if (day != null && !day.isAfter(LocalDate.now())) {
+                FloatingActionButton(
+                    onClick = { nav.open(Routes.add(TxType.EXPENSE, date = day)) },
+                    modifier = Modifier.testTag("addOnDay"),
+                ) { Icon(Icons.Rounded.Add, contentDescription = S.add) }
+            }
         },
     ) { padding ->
         val s = state
@@ -116,7 +128,7 @@ fun CalendarScreen(nav: NavController, vm: CalendarViewModel = viewModel(factory
         }
         LazyColumn(
             Modifier.fillMaxSize().padding(padding).testTag("calendarList"),
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 32.dp),
+            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 96.dp),
         ) {
             item {
                 MonthSwitcher(s.month, vm::setMonth, onTitleClick = { picker = true })
@@ -161,7 +173,7 @@ fun CalendarScreen(nav: NavController, vm: CalendarViewModel = viewModel(factory
                 }
             }
             items(s.dayTransactions, key = { it.id }) { t ->
-                TransactionRow(t, s.snapshot, modifier = Modifier.padding(horizontal = 6.dp)) { nav.navigate(Routes.add(txId = t.id)) }
+                TransactionRow(t, s.snapshot, modifier = Modifier.padding(horizontal = 6.dp)) { nav.open(Routes.add(txId = t.id)) }
             }
         }
     }

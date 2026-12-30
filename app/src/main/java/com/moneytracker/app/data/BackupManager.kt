@@ -29,7 +29,7 @@ class BackupManager(
     suspend fun exportBackup(uri: Uri) = withContext(Dispatchers.IO) {
         val snap = finance.currentSnapshot()
         val json = BackupCodec.encode(
-            BackupData(settings.settings.value, snap.categories, snap.transactions),
+            BackupData(settings.settings.value, snap.categories, snap.transactions, snap.recurring),
             exportedAt = System.currentTimeMillis(),
         )
         write(uri, json.toByteArray(Charsets.UTF_8))
@@ -40,8 +40,9 @@ class BackupManager(
         val text = context.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
             ?: throw FinanceException(S.cantOpenFile)
         val data = BackupCodec.decode(text)
-        finance.replaceAll(data.categories, data.transactions)
+        finance.replaceAll(data.categories, data.transactions, data.recurring)
         settings.setCurrency(data.settings.currency, data.settings.decimals)
+        settings.setTheme(data.settings.theme)
         data
     }
 

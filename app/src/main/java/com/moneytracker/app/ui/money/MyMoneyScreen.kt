@@ -3,6 +3,8 @@ package com.moneytracker.app.ui.money
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -44,6 +46,7 @@ import com.moneytracker.app.ui.AppViewModelProvider
 import com.moneytracker.app.i18n.S
 import com.moneytracker.app.ui.LocalMoney
 import com.moneytracker.app.ui.Routes
+import com.moneytracker.app.ui.open
 import com.moneytracker.app.ui.components.*
 import com.moneytracker.app.ui.theme.FinanceTheme
 import kotlinx.coroutines.Dispatchers
@@ -159,13 +162,13 @@ fun MyMoneyScreen(nav: NavController, vm: MyMoneyViewModel = viewModel(factory =
         floatingActionButton = {
             when (tab) {
                 0 -> ExtendedFloatingActionButton(
-                    onClick = { nav.navigate(Routes.categoryEdit()) },
+                    onClick = { nav.open(Routes.categoryEdit()) },
                     icon = { Icon(Icons.Rounded.Add, null) },
                     text = { Text(S.newCategory) },
                     modifier = Modifier.testTag("newCategoryFab"),
                 )
                 1 -> ExtendedFloatingActionButton(
-                    onClick = { nav.navigate(Routes.categoryEdit(goal = true)) },
+                    onClick = { nav.open(Routes.categoryEdit(goal = true)) },
                     icon = { Icon(Icons.Rounded.Flag, null) },
                     text = { Text(S.newGoal) },
                     modifier = Modifier.testTag("newGoalFab"),
@@ -214,7 +217,7 @@ fun MyMoneyScreen(nav: NavController, vm: MyMoneyViewModel = viewModel(factory =
                 if (cats.isEmpty()) {
                     Text(S.createCategoryFirst)
                 } else {
-                    Column {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
                         cats.forEach { c ->
                             Row(
                                 Modifier
@@ -278,7 +281,7 @@ private fun FundsTab(s: MyMoneyState, nav: NavController, vm: MyMoneyViewModel) 
             }
         }
         item {
-            AppCard(onClick = { nav.navigate(Routes.CURRENT) }, modifier = Modifier.testTag("availableCard")) {
+            AppCard(onClick = { nav.open(Routes.CURRENT) }, modifier = Modifier.testTag("availableCard")) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     CategoryBadge(null)
                     Spacer(Modifier.width(12.dp))
@@ -309,22 +312,36 @@ private fun FundsTab(s: MyMoneyState, nav: NavController, vm: MyMoneyViewModel) 
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(Modifier.height(10.dp))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        CategoryIcons.suggestions.forEach { sug ->
-                            AssistChip(
-                                onClick = { vm.createSuggested(sug) },
-                                label = { Text(sug.name) },
-                                leadingIcon = {
-                                    Icon(CategoryIcons.get(sug.icon), null, Modifier.size(18.dp), tint = Color(sug.color))
-                                },
-                                modifier = Modifier.testTag("suggest_${sug.name}"),
-                            )
-                        }
-                    }
+                    SuggestionChips(CategoryIcons.suggestions, vm)
                 }
             }
         }
-        items(s.funds, key = { it.category.id }) { f -> FundCard(f) { nav.navigate(Routes.category(f.category.id)) } }
+        items(s.funds, key = { it.category.id }) { f -> FundCard(f) { nav.open(Routes.category(f.category.id)) } }
+        // Keep offering the rest while the user is still setting up; one tap used to hide them all.
+        val left = CategoryIcons.suggestions.filter { sug -> s.funds.none { it.category.name.equals(sug.name, ignoreCase = true) } }
+        if (s.funds.size in 1..4 && left.isNotEmpty()) {
+            item {
+                Text(S.moreSuggestions, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(4.dp))
+                SuggestionChips(left, vm)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SuggestionChips(suggestions: List<CategoryIcons.Suggestion>, vm: MyMoneyViewModel) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        suggestions.forEach { sug ->
+            AssistChip(
+                onClick = { vm.createSuggested(sug) },
+                label = { Text(sug.name) },
+                leadingIcon = {
+                    Icon(CategoryIcons.get(sug.icon), null, Modifier.size(18.dp), tint = Color(sug.color))
+                },
+                modifier = Modifier.testTag("suggest_${sug.name}"),
+            )
+        }
     }
 }
 
@@ -401,14 +418,14 @@ private fun GoalsTab(s: MyMoneyState, nav: NavController) {
                         S.noGoalsYet,
                         S.goalsHint,
                         actionLabel = S.newGoal,
-                        onAction = { nav.navigate(Routes.categoryEdit(goal = true)) },
+                        onAction = { nav.open(Routes.categoryEdit(goal = true)) },
                     )
                 }
             }
         }
         items(s.goals, key = { it.category.id }) { g ->
             val c = g.category
-            AppCard(onClick = { nav.navigate(Routes.category(c.id)) }, modifier = Modifier.testTag("goal_${c.name}")) {
+            AppCard(onClick = { nav.open(Routes.category(c.id)) }, modifier = Modifier.testTag("goal_${c.name}")) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(
@@ -453,7 +470,7 @@ private fun GoalsTab(s: MyMoneyState, nav: NavController) {
                 if (!g.reached) {
                     Spacer(Modifier.height(10.dp))
                     FilledTonalButton(
-                        onClick = { nav.navigate(Routes.add(TxType.TRANSFER, from = Routes.AVAILABLE, to = c.id)) },
+                        onClick = { nav.open(Routes.add(TxType.TRANSFER, from = Routes.AVAILABLE, to = c.id)) },
                         modifier = Modifier.testTag("goalAdd_${c.name}"),
                     ) {
                         Icon(Icons.Rounded.Add, null, Modifier.size(18.dp))

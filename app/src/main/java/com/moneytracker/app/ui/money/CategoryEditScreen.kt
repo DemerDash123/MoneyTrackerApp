@@ -35,6 +35,9 @@ import com.moneytracker.app.domain.FinanceException
 import com.moneytracker.app.ui.AppViewModelProvider
 import com.moneytracker.app.i18n.S
 import com.moneytracker.app.ui.LocalMoney
+import com.moneytracker.app.ui.Routes
+import com.moneytracker.app.ui.goBack
+import com.moneytracker.app.ui.closeForm
 import com.moneytracker.app.ui.components.CategoryIcons
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.map
@@ -64,6 +67,9 @@ class CategoryEditViewModel(handle: SavedStateHandle, private val container: App
     var form by mutableStateOf(CategoryForm())
         private set
 
+    /** Amounts as loaded, with the text shown for them: unchanged text keeps the exact stored amount. */
+    private val loadedAmounts = HashMap<String, Long>()
+
     val available = container.finance.snapshot.map { it.balances.available }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
 
@@ -80,6 +86,8 @@ class CategoryEditViewModel(handle: SavedStateHandle, private val container: App
                 )
             } else {
                 val c = container.finance.getCategory(id)
+                c?.monthlyLimit?.let { loadedAmounts["limit" + fmt.input(it)] = it }
+                c?.targetAmount?.let { loadedAmounts["target" + fmt.input(it)] = it }
                 form = if (c == null) CategoryForm(loaded = true, error = S.categoryNotExists)
                 else CategoryForm(
                     loaded = true,
@@ -99,6 +107,7 @@ class CategoryEditViewModel(handle: SavedStateHandle, private val container: App
     }
 
     fun save(onDone: () -> Unit) {
+        if (form.saving) return
         val fmt = container.settings.settings.value.formatter
         fun optional(text: String, label: String): Result<Long?> = when (val p = fmt.parse(text)) {
             AmountParse.Empty -> Result.success(null)
@@ -106,8 +115,8 @@ class CategoryEditViewModel(handle: SavedStateHandle, private val container: App
             is AmountParse.Error -> Result.failure(FinanceException("$label: ${p.message}"))
         }
         try {
-            val limit = optional(form.limitText, S.monthlyLimit).getOrThrow()
-            val target = optional(form.targetText, S.target).getOrThrow()
+            val limit = loadedAmounts["limit" + form.limitText] ?: optional(form.limitText, S.monthlyLimit).getOrThrow()
+            val target = loadedAmounts["target" + form.targetText] ?: optional(form.targetText, S.target).getOrThrow()
             val initial = optional(form.initialText, S.startingAmount).getOrThrow() ?: 0L
             if (goalMode && target == null) throw FinanceException(S.enterTargetForGoal)
             val input = CategoryInput(form.name, form.icon, form.color, limit, target, if (target != null) form.targetDate else null)
@@ -145,7 +154,7 @@ fun CategoryEditScreen(nav: NavController, vm: CategoryEditViewModel = viewModel
             TopAppBar(
                 title = { Text(title) },
                 navigationIcon = {
-                    IconButton(onClick = { nav.popBackStack() }) {
+                    IconButton(onClick = { nav.goBack() }) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = S.back)
                     }
                 },
@@ -261,7 +270,7 @@ fun CategoryEditScreen(nav: NavController, vm: CategoryEditViewModel = viewModel
             }
 
             Button(
-                onClick = { vm.save { nav.popBackStack() } },
+                onClick = { vm.save { nav.closeForm(Routes.CATEGORY_EDIT_PREFIX) } },
                 enabled = !f.saving,
                 modifier = Modifier.fillMaxWidth().height(54.dp).testTag("saveCategory"),
                 shape = RoundedCornerShape(18.dp),

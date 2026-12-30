@@ -32,8 +32,11 @@ import com.moneytracker.app.data.ThemeMode
 import com.moneytracker.app.data.db.Category
 import com.moneytracker.app.domain.FinanceException
 import com.moneytracker.app.ui.AppViewModelProvider
+import com.moneytracker.app.ui.Routes
+import com.moneytracker.app.ui.open
 import com.moneytracker.app.i18n.AppLanguage
 import com.moneytracker.app.i18n.S
+import com.moneytracker.app.ui.openStats
 import com.moneytracker.app.ui.components.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -80,7 +83,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun backup(uri: Uri) = run(S.backupSaved) { container.backup.exportBackup(uri) }
-    fun restore(uri: Uri) = run(S.backupRestored) { container.backup.restoreBackup(uri) }
+    fun restore(uri: Uri) = run(S.backupRestored) { container.backup.restoreBackup(uri); container.applyDueRecurring() }
     fun exportCsv(uri: Uri) = run(S.csvExported) { container.backup.exportCsv(uri) }
     fun restoreCategory(id: Long) = run(S.categoryRestored) { container.finance.restoreCategory(id) }
     fun resetAll() = run(S.allDataDeleted) { container.finance.resetAll() }
@@ -183,6 +186,16 @@ fun SettingsScreen(nav: NavController, vm: SettingsViewModel = viewModel(factory
             }
             item {
                 AppCard(contentPadding = PaddingValues(vertical = 6.dp)) {
+                    SettingRow(
+                        Icons.Rounded.EventRepeat,
+                        S.recurring,
+                        S.recurringSub,
+                        Modifier.testTag("recurringSetting"),
+                    ) { nav.open(Routes.RECURRING) }
+                }
+            }
+            item {
+                AppCard(contentPadding = PaddingValues(vertical = 6.dp)) {
                     Text(S.yourData, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp))
                     Text(
                         S.dataSummary(counts.first, counts.second),
@@ -194,13 +207,13 @@ fun SettingsScreen(nav: NavController, vm: SettingsViewModel = viewModel(factory
                         backupLauncher.launch("MoneyTracker-backup-$today.json")
                     }
                     SettingRow(Icons.Rounded.Restore, S.restore, S.restoreSub) {
-                        restoreLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
+                        restoreLauncher.launch(arrayOf("*/*") /* some file apps label .json as something else and would grey it out */)
                     }
                     SettingRow(Icons.Rounded.TableChart, S.exportCsv, S.exportCsvSub) {
                         csvLauncher.launch("MoneyTracker-transactions-$today.csv")
                     }
                     SettingRow(Icons.Rounded.PictureAsPdf, S.monthlyPdf, S.monthlyPdfSub) {
-                        nav.navigate(com.moneytracker.app.ui.Routes.stats(1))
+                        nav.openStats(1)
                     }
                 }
             }

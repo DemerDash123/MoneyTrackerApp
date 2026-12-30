@@ -106,7 +106,36 @@ data class Insights(
         get() = if (previousExpense == 0L) null else expenseChange * 100.0 / previousExpense
 }
 
+/** How much can be spent per day for the rest of the month without touching earlier savings. */
+data class DailyAllowance(val perDay: Long, val daysLeft: Int)
+
 object Reports {
+
+    /**
+     * This month's income, minus what was already spent and what was put into goals, spread over the
+     * days left (today included). Never more than the money that is really there outside goals.
+     * Null when nothing came in this month or nothing is left.
+     */
+    fun dailyAllowance(
+        txs: List<MoneyTransaction>,
+        categories: List<Category>,
+        balances: Balances,
+        today: LocalDate,
+        zone: ZoneId = Dates.zone(),
+    ): DailyAllowance? {
+        val ym = YearMonth.from(today)
+        val range = Dates.monthRange(ym, zone)
+        val month = summary(txs, range)
+        if (month.income <= 0) return null
+        val goals = categories.filter { !it.archived && (it.targetAmount ?: 0L) > 0 }
+        val intoGoals = goals.sumOf { g ->
+            Ledger.categoryStats(g.id, txs, range).let { it.totalAdded - it.transfersOut }.coerceAtLeast(0)
+        }
+        val outsideGoals = balances.total - goals.sumOf { balances.of(it.id) }
+        val left = minOf(month.net - intoGoals, outsideGoals)
+        val days = ym.lengthOfMonth() - today.dayOfMonth + 1
+        return if (left < days) null else DailyAllowance(left / days, days)
+    }
 
     fun summary(txs: Iterable<MoneyTransaction>, range: TimeRange): PeriodSummary {
         var inc = 0L

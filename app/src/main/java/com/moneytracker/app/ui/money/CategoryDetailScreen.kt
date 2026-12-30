@@ -27,6 +27,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.moneytracker.app.AppContainer
+import com.moneytracker.app.Notice
 import com.moneytracker.app.core.Dates
 import com.moneytracker.app.data.DeleteCategoryResult
 import com.moneytracker.app.data.FinanceSnapshot
@@ -40,6 +41,9 @@ import com.moneytracker.app.ui.AppViewModelProvider
 import com.moneytracker.app.i18n.S
 import com.moneytracker.app.ui.LocalMoney
 import com.moneytracker.app.ui.Routes
+import com.moneytracker.app.ui.open
+import com.moneytracker.app.ui.goBack
+import com.moneytracker.app.ui.closeForm
 import com.moneytracker.app.ui.components.*
 import com.moneytracker.app.ui.theme.AmountStyle
 import com.moneytracker.app.ui.theme.FinanceTheme
@@ -76,6 +80,9 @@ class CategoryDetailViewModel(handle: SavedStateHandle, private val container: A
             history = s.transactions.filter { Ledger.touches(it, id) },
         )
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Shown after this screen has closed. */
+    fun announce(text: String) = container.notices.show(Notice(text))
 
     fun delete(onDone: (String) -> Unit) {
         viewModelScope.launch {
@@ -119,13 +126,13 @@ fun CategoryDetailScreen(nav: NavController, vm: CategoryDetailViewModel = viewM
             TopAppBar(
                 title = { Text(c?.name ?: "") },
                 navigationIcon = {
-                    IconButton(onClick = { nav.popBackStack() }) {
+                    IconButton(onClick = { nav.goBack() }) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = S.back)
                     }
                 },
                 actions = {
                     if (c != null && !c.archived) {
-                        IconButton(onClick = { nav.navigate(Routes.categoryEdit(c.id)) }, modifier = Modifier.testTag("editCategory")) {
+                        IconButton(onClick = { nav.open(Routes.categoryEdit(c.id)) }, modifier = Modifier.testTag("editCategory")) {
                             Icon(Icons.Rounded.Edit, contentDescription = S.editCategory)
                         }
                         IconButton(onClick = { confirmDelete = true }, modifier = Modifier.testTag("deleteCategory")) {
@@ -201,16 +208,16 @@ fun CategoryDetailScreen(nav: NavController, vm: CategoryDetailViewModel = viewM
                 item {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         ActionTile(S.addMoney, Icons.Rounded.AddCircle, fc.income, Modifier.weight(1f).testTag("catAdd")) {
-                            nav.navigate(Routes.add(TxType.TRANSFER, from = Routes.AVAILABLE, to = c.id))
+                            nav.open(Routes.add(TxType.TRANSFER, from = Routes.AVAILABLE, to = c.id))
                         }
                         ActionTile(S.spend, Icons.Rounded.ShoppingCart, fc.expense, Modifier.weight(1f).testTag("catSpend")) {
-                            nav.navigate(Routes.add(TxType.EXPENSE, from = c.id))
+                            nav.open(Routes.add(TxType.EXPENSE, from = c.id))
                         }
                         ActionTile(S.remove, Icons.Rounded.RemoveCircle, fc.available, Modifier.weight(1f).testTag("catRemove")) {
-                            nav.navigate(Routes.add(TxType.TRANSFER, from = c.id, to = Routes.AVAILABLE))
+                            nav.open(Routes.add(TxType.TRANSFER, from = c.id, to = Routes.AVAILABLE))
                         }
                         ActionTile(S.transfer, Icons.Rounded.SwapHoriz, fc.transfer, Modifier.weight(1f).testTag("catTransfer")) {
-                            nav.navigate(Routes.add(TxType.TRANSFER, from = c.id))
+                            nav.open(Routes.add(TxType.TRANSFER, from = c.id))
                         }
                     }
                 }
@@ -261,7 +268,7 @@ fun CategoryDetailScreen(nav: NavController, vm: CategoryDetailViewModel = viewM
             }
             items(s.history, key = { it.id }) { t ->
                 TransactionRow(t, s.snapshot, showDate = true, perspectiveOf = c.id, usePerspective = true) {
-                    nav.navigate(Routes.add(txId = t.id))
+                    nav.open(Routes.add(txId = t.id))
                 }
             }
         }
@@ -278,8 +285,8 @@ fun CategoryDetailScreen(nav: NavController, vm: CategoryDetailViewModel = viewM
             onConfirm = {
                 confirmDelete = false
                 vm.delete { msg ->
-                    nav.previousBackStackEntry?.savedStateHandle?.set("message", msg)
-                    nav.popBackStack()
+                    vm.announce(msg)
+                    nav.closeForm("category/")
                 }
             },
             onDismiss = { confirmDelete = false },

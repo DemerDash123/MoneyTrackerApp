@@ -23,6 +23,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.moneytracker.app.AppContainer
 import com.moneytracker.app.core.Dates
+import com.moneytracker.app.core.TextSearch
 import com.moneytracker.app.core.TimeRange
 import com.moneytracker.app.data.FinanceSnapshot
 import com.moneytracker.app.data.db.MoneyTransaction
@@ -35,6 +36,7 @@ import com.moneytracker.app.ui.AppViewModelProvider
 import com.moneytracker.app.i18n.S
 import com.moneytracker.app.ui.LocalMoney
 import com.moneytracker.app.ui.Routes
+import com.moneytracker.app.ui.open
 import com.moneytracker.app.ui.components.*
 import com.moneytracker.app.ui.theme.FinanceTheme
 import kotlinx.coroutines.Dispatchers
@@ -97,7 +99,7 @@ class TransactionsViewModel(private val container: AppContainer) : ViewModel() {
 
     val state: StateFlow<TransactionsState?> = combine(container.finance.snapshot, filters) { s, f ->
         val range = rangeFor(f)
-        val q = f.query.trim().lowercase()
+        val q = TextSearch.normalize(f.query)
         val filtered = s.transactions.filter { t ->
             t.timestamp in range &&
                 (f.type == null || t.type == f.type) &&
@@ -121,12 +123,13 @@ class TransactionsViewModel(private val container: AppContainer) : ViewModel() {
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private fun matches(t: MoneyTransaction, s: FinanceSnapshot, q: String): Boolean {
-        if (t.description.lowercase().contains(q) || t.note.lowercase().contains(q)) return true
-        if (placeName(s, t.categoryId).lowercase().contains(q)) return true
-        if (t.type == TxType.TRANSFER && placeName(s, t.toCategoryId).lowercase().contains(q)) return true
-        if (t.type.name.lowercase().contains(q)) return true
-        val fmt = container.settings.settings.value.formatter
-        return fmt.number(t.amount).replace(",", "").contains(q.replace(",", ""))
+        fun hit(text: String) = TextSearch.normalize(text).contains(q)
+        if (hit(t.description) || hit(t.note) || hit(S.typeName(t.type)) || hit(t.type.name)) return true
+        if (hit(placeName(s, t.categoryId))) return true
+        if (t.type == TxType.TRANSFER && hit(placeName(s, t.toCategoryId))) return true
+        val amount = q.replace(",", "")
+        if (amount.none { it.isDigit() }) return false
+        return container.settings.settings.value.formatter.number(t.amount).replace(",", "").contains(amount)
     }
 
     private fun rangeFor(f: TxFilters): TimeRange {
@@ -156,11 +159,10 @@ class TransactionsViewModel(private val container: AppContainer) : ViewModel() {
 
     fun delete(id: Long) {
         viewModelScope.launch {
-            message.value = try {
-                container.finance.deleteTransaction(id)
-                S.transactionDeleted
+            try {
+                container.deleteTransactionWithUndo(id)
             } catch (e: FinanceException) {
-                e.message
+                message.value = e.message
             }
         }
     }
@@ -189,7 +191,7 @@ fun TransactionsScreen(nav: NavController, vm: TransactionsViewModel = viewModel
             TopAppBar(
                 title = { Text(S.transactions) },
                 actions = {
-                    IconButton(onClick = { nav.navigate(Routes.CALENDAR) }, modifier = Modifier.testTag("openCalendar")) {
+                    IconButton(onClick = { nav.open(Routes.CALENDAR) }, modifier = Modifier.testTag("openCalendar")) {
                         Icon(Icons.Rounded.CalendarMonth, contentDescription = S.calendarView)
                     }
                 },
@@ -198,7 +200,7 @@ fun TransactionsScreen(nav: NavController, vm: TransactionsViewModel = viewModel
         },
         floatingActionButton = {
             ExtendedFloatingActionButton(
-                onClick = { nav.navigate(Routes.add(TxType.EXPENSE)) },
+                onClick = { nav.open(Routes.add(TxType.EXPENSE)) },
                 icon = { Icon(Icons.Rounded.Add, null) },
                 text = { Text(S.add) },
                 modifier = Modifier.testTag("addTransactionFab"),
@@ -211,7 +213,7 @@ fun TransactionsScreen(nav: NavController, vm: TransactionsViewModel = viewModel
                 value = filters.query,
                 onValueChange = vm::setQuery,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("searchField"),
-                placeholder = { Text(S.searchHint) },
+                placeholder = { Text(S.searchHint, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
                 leadingIcon = { Icon(Icons.Rounded.Search, null) },
                 trailingIcon = {
                     if (filters.query.isNotEmpty()) {
@@ -268,7 +270,11 @@ fun TransactionsScreen(nav: NavController, vm: TransactionsViewModel = viewModel
                 onDismiss = { detail = null },
                 onEdit = {
                     detail = null
-                    nav.navigate(Routes.add(txId = t.id))
+                    nav.open(Routes.add(txId = t.id))
+                },
+                onDuplicate = {
+                    detail = null
+                    nav.open(Routes.add(copyOf = t.id))
                 },
                 onDelete = {
                     detail = null
@@ -420,11 +426,12 @@ fun TransactionDetailSheet(
     snapshot: FinanceSnapshot,
     onDismiss: () -> Unit,
     onEdit: () -> Unit,
+    onDuplicate: () -> Unit,
     onDelete: () -> Unit,
 ) {
     val money = LocalMoney.current
     var confirm by remember { mutableStateOf(false) }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 32.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconBadge(typeIcon(t.type), typeColor(t.type), size = 48.dp)
@@ -463,6 +470,12 @@ fun TransactionDetailSheet(
             if (t.description.isNotBlank()) DetailRow(S.description, t.description)
             if (t.note.isNotBlank()) DetailRow(S.notes, t.note)
             Spacer(Modifier.height(20.dp))
+            FilledTonalButton(onClick = onDuplicate, modifier = Modifier.fillMaxWidth().testTag("detailDuplicate")) {
+                Icon(Icons.Rounded.ContentCopy, null)
+                Spacer(Modifier.width(6.dp))
+                Text(S.duplicate)
+            }
+            Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedButton(
                     onClick = { confirm = true },

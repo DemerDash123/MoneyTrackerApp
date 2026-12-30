@@ -5,6 +5,8 @@ import com.moneytracker.app.core.MoneyFormatter
 import com.moneytracker.app.core.MoneyMath
 import com.moneytracker.app.data.db.Category
 import com.moneytracker.app.data.db.MoneyTransaction
+import com.moneytracker.app.data.db.RecurringRule
+import com.moneytracker.app.data.db.RepeatEvery
 import com.moneytracker.app.data.db.TxType
 import com.moneytracker.app.domain.FinanceException
 import com.moneytracker.app.i18n.S
@@ -17,12 +19,16 @@ data class BackupData(
     val settings: AppSettings,
     val categories: List<Category>,
     val transactions: List<MoneyTransaction>,
+    val recurring: List<RecurringRule> = emptyList(),
 )
 
 /** JSON backup format + CSV export. Pure functions, no Android I/O. */
 object BackupCodec {
     const val FORMAT_VERSION = 1
     private const val APP_ID = "MoneyTrackerApp"
+
+    /** 1970..2200 as LocalDate.toEpochDay(). */
+    private val VALID_DAYS = 0L..84_006L
 
     fun encode(data: BackupData, exportedAt: Long): String {
         val root = JSONObject()
@@ -69,6 +75,25 @@ object BackupCodec {
             txs.put(o)
         }
         root.put("transactions", txs)
+        // Optional section: older app versions simply ignore it.
+        val rules = JSONArray()
+        for (r in data.recurring) {
+            val o = JSONObject()
+                .put("id", r.id)
+                .put("type", r.type.name)
+                .put("amount", r.amount)
+                .put("description", r.description)
+                .put("note", r.note)
+                .put("frequency", r.frequency.name)
+                .put("anchorDate", r.anchorDate)
+                .put("nextDate", r.nextDate)
+                .put("active", r.active)
+                .put("createdAt", r.createdAt)
+            r.categoryId?.let { o.put("categoryId", it) }
+            r.toCategoryId?.let { o.put("toCategoryId", it) }
+            rules.put(o)
+        }
+        root.put("recurring", rules)
         return root.toString(2)
     }
 
@@ -95,8 +120,8 @@ object BackupCodec {
                     name = o.getString("name"),
                     icon = o.optString("icon", "category"),
                     color = o.getInt("color"),
-                    monthlyLimit = if (o.has("monthlyLimit")) o.getLong("monthlyLimit") else null,
-                    targetAmount = if (o.has("targetAmount")) o.getLong("targetAmount") else null,
+                    monthlyLimit = if (o.has("monthlyLimit")) o.getLong("monthlyLimit").takeIf { it > 0 } else null,
+                    targetAmount = if (o.has("targetAmount")) o.getLong("targetAmount").takeIf { it > 0 } else null,
                     targetDate = if (o.has("targetDate")) o.getLong("targetDate") else null,
                     archived = o.optBoolean("archived", false),
                     sortOrder = o.optInt("sortOrder", i),
@@ -139,10 +164,45 @@ object BackupCodec {
             if (txIds.toSet().size != txIds.size || txIds.any { it <= 0 }) {
                 throw FinanceException(S.backupDuplicateTransactions)
             }
-            return BackupData(settings, categories, transactions)
+            return BackupData(settings, categories, transactions, recurring(root, idSet))
         } catch (e: JSONException) {
             throw FinanceException(S.backupDamaged)
         }
+    }
+
+    private fun recurring(root: JSONObject, categoryIds: Set<Long>): List<RecurringRule> {
+        val arr = root.optJSONArray("recurring") ?: return emptyList()
+        val rules = (0 until arr.length()).map { i ->
+            val o = arr.getJSONObject(i)
+            val type = runCatching { TxType.valueOf(o.getString("type")) }.getOrNull()
+            val every = runCatching { RepeatEvery.valueOf(o.getString("frequency")) }.getOrNull()
+            val amount = o.getLong("amount")
+            val cat = if (o.has("categoryId")) o.getLong("categoryId") else null
+            val to = if (o.has("toCategoryId")) o.getLong("toCategoryId") else null
+            val next = o.getLong("nextDate")
+            val anchor = o.getLong("anchorDate")
+            if (type == null || every == null || amount <= 0 || amount > MoneyMath.MAX_AMOUNT ||
+                anchor !in VALID_DAYS || next !in VALID_DAYS ||
+                (type == TxType.TRANSFER && cat == to) || listOfNotNull(cat, to).any { it !in categoryIds }
+            ) throw FinanceException(S.backupInvalidRecurring)
+            RecurringRule(
+                id = o.getLong("id"),
+                type = type,
+                amount = amount,
+                categoryId = cat,
+                toCategoryId = if (type == TxType.TRANSFER) to else null,
+                description = o.optString("description", ""),
+                note = o.optString("note", ""),
+                frequency = every,
+                anchorDate = anchor,
+                nextDate = next,
+                active = o.optBoolean("active", true),
+                createdAt = o.optLong("createdAt", 0),
+            )
+        }
+        val ids = rules.map { it.id }
+        if (ids.toSet().size != ids.size || ids.any { it <= 0 }) throw FinanceException(S.backupInvalidRecurring)
+        return rules
     }
 
     fun csv(

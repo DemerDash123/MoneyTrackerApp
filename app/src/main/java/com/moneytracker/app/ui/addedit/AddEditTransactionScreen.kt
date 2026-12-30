@@ -33,13 +33,18 @@ import com.moneytracker.app.core.Dates
 import com.moneytracker.app.data.FinanceSnapshot
 import com.moneytracker.app.data.TxDraft
 import com.moneytracker.app.data.db.MoneyTransaction
+import com.moneytracker.app.data.db.RepeatEvery
 import com.moneytracker.app.data.db.TxType
 import com.moneytracker.app.domain.FinanceException
+import com.moneytracker.app.domain.DescriptionHint
 import com.moneytracker.app.domain.Ledger
+import com.moneytracker.app.domain.Suggestions
 import com.moneytracker.app.ui.AppViewModelProvider
 import com.moneytracker.app.i18n.S
 import com.moneytracker.app.ui.LocalMoney
 import com.moneytracker.app.ui.Routes
+import com.moneytracker.app.ui.goBack
+import com.moneytracker.app.ui.closeForm
 import com.moneytracker.app.ui.components.*
 import com.moneytracker.app.ui.theme.AmountStyle
 import com.moneytracker.app.ui.theme.FinanceTheme
@@ -66,13 +71,24 @@ data class AddEditState(
     val time: LocalTime = LocalTime.now().withSecond(0).withNano(0),
     val description: String = "",
     val note: String = "",
+    /** New transactions only: also add it again on every following date. */
+    val repeat: RepeatEvery? = null,
     val error: String? = null,
     val saving: Boolean = false,
+    /** The transaction to edit no longer exists: nothing can be saved here. */
+    val missing: Boolean = false,
 )
 
 class AddEditViewModel(handle: SavedStateHandle, private val container: AppContainer) : ViewModel() {
     private val finance = container.finance
     private val editId: Long? = handle.get<Long>("txId")?.takeIf { it > 0 }
+    private val copyOfId: Long? = handle.get<Long>("copyOf")?.takeIf { it > 0 }
+
+    /** Text shown for the stored amount. While it is unchanged the exact stored amount is kept. */
+    private var loadedAmountText: String? = null
+
+    /** True once the place was chosen on purpose, so a suggestion must not change it. */
+    private var placeChosen = false
 
     var state by mutableStateOf(AddEditState())
         private set
@@ -85,23 +101,34 @@ class AddEditViewModel(handle: SavedStateHandle, private val container: AppConta
             if (editId != null) {
                 val t = finance.getTransaction(editId)
                 if (t == null) {
-                    state = state.copy(loaded = true, error = S.txNotExists)
+                    state = state.copy(loaded = true, missing = true, error = S.txNotExists)
                     return@launch
                 }
                 val dt = Dates.localDateTime(t.timestamp)
+                val text = container.settings.settings.value.formatter.input(t.amount)
+                loadedAmountText = text
                 state = AddEditState(
                     loaded = true,
                     editing = t,
                     type = t.type,
-                    amountText = container.settings.settings.value.formatter.input(t.amount),
-                    sourceId = if (t.type == TxType.INCOME) null else t.categoryId,
-                    destId = when (t.type) {
-                        TxType.INCOME -> t.categoryId
-                        TxType.TRANSFER -> t.toCategoryId
-                        TxType.EXPENSE -> null
-                    },
+                    amountText = text,
+                    sourceId = sourceOf(t),
+                    destId = destOf(t),
                     date = dt.toLocalDate(),
                     time = dt.toLocalTime().withSecond(0).withNano(0),
+                    description = t.description,
+                    note = t.note,
+                )
+            } else if (copyOfId != null && finance.getTransaction(copyOfId) != null) {
+                val t = finance.getTransaction(copyOfId)!!
+                val active = finance.currentSnapshot().activeCategories.map { it.id }.toSet()
+                placeChosen = true
+                state = AddEditState(
+                    loaded = true,
+                    type = t.type,
+                    amountText = container.settings.settings.value.formatter.input(t.amount),
+                    sourceId = sourceOf(t)?.takeIf { it in active },
+                    destId = destOf(t)?.takeIf { it in active },
                     description = t.description,
                     note = t.note,
                 )
@@ -120,10 +147,42 @@ class AddEditViewModel(handle: SavedStateHandle, private val container: AppConta
                 if (type == TxType.TRANSFER && dest == source) {
                     dest = snap.activeCategories.firstOrNull { it.id != source }?.id
                 }
-                state = AddEditState(loaded = true, type = type, sourceId = source, destId = dest)
+                placeChosen = from != Routes.UNSET || to != Routes.UNSET
+                val today = LocalDate.now()
+                val date = handle.get<String>("date")
+                    ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+                    ?.takeIf { it.isBefore(today) }
+                state = AddEditState(
+                    loaded = true, type = type, sourceId = source, destId = dest, date = date ?: today,
+                    repeat = RepeatEvery.entries.firstOrNull { it.name == handle.get<String>("repeat") },
+                )
             }
         }
     }
+
+    private fun sourceOf(t: MoneyTransaction): Long? = if (t.type == TxType.INCOME) null else t.categoryId
+    private fun destOf(t: MoneyTransaction): Long? = when (t.type) {
+        TxType.INCOME -> t.categoryId
+        TxType.TRANSFER -> t.toCategoryId
+        TxType.EXPENSE -> null
+    }
+
+    private fun parseAmount(): AmountParse {
+        val e = state.editing
+        if (e != null && state.amountText == loadedAmountText) return AmountParse.Ok(e.amount)
+        return container.settings.settings.value.formatter.parse(state.amountText)
+    }
+
+    /** Fills in a description used before and, unless a place was already chosen, where it was recorded. */
+    fun useHint(h: DescriptionHint) {
+        setDescription(h.text)
+        if (placeChosen || state.editing != null) return
+        val active = snapshot.value?.activeCategories.orEmpty().any { it.id == h.categoryId }
+        if (h.categoryId != null && !active) return
+        state = if (state.type == TxType.INCOME) state.copy(destId = h.categoryId) else state.copy(sourceId = h.categoryId)
+    }
+
+    fun setRepeat(r: RepeatEvery?) { state = state.copy(repeat = r) }
 
     fun setType(t: TxType) {
         var s = state.copy(type = t, error = null)
@@ -138,8 +197,8 @@ class AddEditViewModel(handle: SavedStateHandle, private val container: AppConta
         if (v.length <= 18) state = state.copy(amountText = v, error = null)
     }
 
-    fun setSource(id: Long?) { state = state.copy(sourceId = id, error = null) }
-    fun setDest(id: Long?) { state = state.copy(destId = id, error = null) }
+    fun setSource(id: Long?) { placeChosen = true; state = state.copy(sourceId = id, error = null) }
+    fun setDest(id: Long?) { placeChosen = true; state = state.copy(destId = id, error = null) }
     fun setDate(d: LocalDate) { state = state.copy(date = d, error = null) }
     fun setTime(t: LocalTime) { state = state.copy(time = t, error = null) }
     fun setDescription(v: String) { if (v.length <= 80) state = state.copy(description = v) }
@@ -149,8 +208,7 @@ class AddEditViewModel(handle: SavedStateHandle, private val container: AppConta
 
     /** Draft from current form (amount may be invalid -> null). */
     fun draftOrNull(): TxDraft? {
-        val parsed = container.settings.settings.value.formatter.parse(state.amountText)
-        val amount = (parsed as? AmountParse.Ok)?.milli ?: return null
+        val amount = (parseAmount() as? AmountParse.Ok)?.milli ?: return null
         return buildDraft(amount)
     }
 
@@ -165,15 +223,15 @@ class AddEditViewModel(handle: SavedStateHandle, private val container: AppConta
     }
 
     fun save(onDone: () -> Unit) {
-        if (state.saving) return
-        val fmt = container.settings.settings.value.formatter
-        val amount = when (val p = fmt.parse(state.amountText)) {
+        if (state.saving || state.missing) return
+        val amount = when (val p = parseAmount()) {
             is AmountParse.Ok -> p.milli
             is AmountParse.Error -> { state = state.copy(error = p.message); return }
             AmountParse.Empty -> { state = state.copy(error = S.enterAmount); return }
         }
         if (state.type == TxType.TRANSFER && state.sourceId == state.destId) {
-            state = state.copy(error = S.chooseTwoPlaces)
+            val noCategories = snapshot.value?.activeCategories?.isEmpty() == true
+            state = state.copy(error = if (noCategories) S.createCategoryFirst else S.chooseTwoPlaces)
             return
         }
         val draft = buildDraft(amount)
@@ -181,8 +239,15 @@ class AddEditViewModel(handle: SavedStateHandle, private val container: AppConta
         viewModelScope.launch {
             try {
                 val e = state.editing
-                if (e == null) finance.addTransaction(draft) else finance.updateTransaction(e.id, draft)
-                state = state.copy(saving = false)
+                val repeat = state.repeat
+                when {
+                    e != null -> finance.updateTransaction(e.id, draft)
+                    repeat != null -> finance.addRepeatingTransaction(draft, repeat)
+                    else -> finance.addTransaction(draft)
+                }
+                // New money may cover a repeating payment that was waiting for it.
+                container.applyDueRecurring()
+                // "saving" stays on: a second tap while the form closes must not save it twice.
                 onDone()
             } catch (ex: FinanceException) {
                 state = state.copy(saving = false, error = ex.message)
@@ -194,7 +259,7 @@ class AddEditViewModel(handle: SavedStateHandle, private val container: AppConta
         val e = state.editing ?: return
         viewModelScope.launch {
             try {
-                finance.deleteTransaction(e.id)
+                container.deleteTransactionWithUndo(e.id)
                 onDone()
             } catch (ex: FinanceException) {
                 state = state.copy(error = ex.message)
@@ -219,7 +284,7 @@ fun AddEditTransactionScreen(nav: NavController, vm: AddEditViewModel = viewMode
             TopAppBar(
                 title = { Text(if (state.editing != null) S.editTransaction else S.newTransaction) },
                 navigationIcon = {
-                    IconButton(onClick = { nav.popBackStack() }) {
+                    IconButton(onClick = { nav.goBack() }) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = S.back)
                     }
                 },
@@ -278,6 +343,8 @@ fun AddEditTransactionScreen(nav: NavController, vm: AddEditViewModel = viewMode
                 isError = parse is AmountParse.Error,
                 supportingText = {
                     if (parse is AmountParse.Error) Text(parse.message)
+                    // A comma can mean thousands or decimals: show how it was understood.
+                    else if (parse is AmountParse.Ok && state.amountText.any { it in ",\u060C\u066C" }) Text("= ${money.format(parse.milli)}")
                 },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
                 shape = RoundedCornerShape(18.dp),
@@ -308,7 +375,7 @@ fun AddEditTransactionScreen(nav: NavController, vm: AddEditViewModel = viewMode
                 }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 AssistChip(
                     onClick = { showDate = true },
                     label = { Text(state.date.format(Dates.mediumDate)) },
@@ -320,6 +387,10 @@ fun AddEditTransactionScreen(nav: NavController, vm: AddEditViewModel = viewMode
                     label = { Text(state.time.format(Dates.time)) },
                     leadingIcon = { Icon(Icons.Rounded.Schedule, null, Modifier.size(18.dp)) },
                 )
+                if (state.editing == null) RepeatChip(state.repeat, vm::setRepeat)
+            }
+            if (state.repeat != null) {
+                Text(S.repeatHint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
             OutlinedTextField(
@@ -331,6 +402,21 @@ fun AddEditTransactionScreen(nav: NavController, vm: AddEditViewModel = viewMode
                 shape = RoundedCornerShape(16.dp),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
             )
+            if (state.editing == null && state.type != TxType.TRANSFER) {
+                val hints = remember(s, state.type, state.description) {
+                    Suggestions.descriptions(s.transactions, state.type, state.description)
+                }
+                if (hints.isNotEmpty()) {
+                    Column {
+                        Text(S.usedBefore, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            hints.forEach { h ->
+                                SuggestionChip(onClick = { vm.useHint(h) }, label = { Text(h.text) }, modifier = Modifier.testTag("hint_${h.text}"))
+                            }
+                        }
+                    }
+                }
+            }
             OutlinedTextField(
                 value = state.note,
                 onValueChange = vm::setNote,
@@ -356,8 +442,8 @@ fun AddEditTransactionScreen(nav: NavController, vm: AddEditViewModel = viewMode
             }
 
             Button(
-                onClick = { vm.save { nav.popBackStack() } },
-                enabled = !state.saving,
+                onClick = { vm.save { nav.closeForm(Routes.ADD_PREFIX) } },
+                enabled = !state.saving && !state.missing,
                 modifier = Modifier.fillMaxWidth().height(54.dp).testTag("saveButton"),
                 shape = RoundedCornerShape(18.dp),
             ) {
@@ -414,7 +500,7 @@ fun AddEditTransactionScreen(nav: NavController, vm: AddEditViewModel = viewMode
             confirmLabel = S.delete,
             onConfirm = {
                 confirmDelete = false
-                vm.delete { nav.popBackStack() }
+                vm.delete { nav.closeForm(Routes.ADD_PREFIX) }
             },
             onDismiss = { confirmDelete = false },
         )
@@ -489,6 +575,32 @@ private fun PreviewLine(vm: AddEditViewModel, snapshot: FinanceSnapshot, pool: L
         color = if (negative) FinanceTheme.colors.expense else MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.testTag("preview_${pool ?: -1}"),
     )
+}
+
+@Composable
+private fun RepeatChip(selected: RepeatEvery?, onSelect: (RepeatEvery?) -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        FilterChip(
+            selected = selected != null,
+            onClick = { menu = true },
+            label = { Text(selected?.let { S.every(it) } ?: S.doesNotRepeat) },
+            leadingIcon = { Icon(Icons.Rounded.EventRepeat, null, Modifier.size(18.dp)) },
+            modifier = Modifier.testTag("repeatChip"),
+        )
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            (listOf<RepeatEvery?>(null) + RepeatEvery.entries).forEach { r ->
+                DropdownMenuItem(
+                    text = { Text(r?.let { S.every(it) } ?: S.doesNotRepeat) },
+                    onClick = {
+                        menu = false
+                        onSelect(r)
+                    },
+                    modifier = Modifier.testTag("repeat_${r?.name ?: "NONE"}"),
+                )
+            }
+        }
+    }
 }
 
 @Composable

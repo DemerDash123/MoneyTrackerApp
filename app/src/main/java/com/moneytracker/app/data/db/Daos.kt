@@ -71,3 +71,36 @@ interface TransactionDao {
     @Query("SELECT COUNT(*) FROM transactions")
     suspend fun count(): Int
 }
+
+@Dao
+interface RecurringDao {
+    @Query("SELECT * FROM recurring ORDER BY active DESC, nextDate ASC, id ASC")
+    fun observeAll(): Flow<List<RecurringRule>>
+
+    @Query("SELECT * FROM recurring ORDER BY active DESC, nextDate ASC, id ASC")
+    suspend fun getAll(): List<RecurringRule>
+
+    @Query("SELECT * FROM recurring WHERE id = :id")
+    suspend fun get(id: Long): RecurringRule?
+
+    @Insert
+    suspend fun insert(rule: RecurringRule): Long
+
+    @Insert
+    suspend fun insertAll(rules: List<RecurringRule>)
+
+    @Update
+    suspend fun update(rule: RecurringRule)
+
+    @Query("DELETE FROM recurring WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    @Query("DELETE FROM recurring")
+    suspend fun deleteAll()
+
+    @Query("DELETE FROM recurring WHERE categoryId = :categoryId OR toCategoryId = :categoryId")
+    suspend fun deleteForCategory(categoryId: Long)
+
+    @Query("UPDATE recurring SET active = 0 WHERE categoryId = :categoryId OR toCategoryId = :categoryId")
+    suspend fun pauseForCategory(categoryId: Long)
+}

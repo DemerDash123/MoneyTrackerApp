@@ -15,6 +15,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,6 +65,9 @@ fun DonutChart(
     center: @Composable () -> Unit = {},
 ) {
     val total = slices.sumOf { it.value }.toFloat()
+    // The tap handler outlives recompositions, so it must read the latest selection.
+    val currentSelected by rememberUpdatedState(selected)
+    val currentOnSelect by rememberUpdatedState(onSelect)
     val progress = remember { Animatable(0f) }
     LaunchedEffect(slices.map { it.value }) {
         progress.snapTo(0f)
@@ -82,7 +86,7 @@ fun DonutChart(
                         val outer = min(this.size.width, this.size.height) / 2f
                         val inner = outer - thickness.toPx() - 10.dp.toPx()
                         if (dist < inner || dist > outer + 4.dp.toPx()) {
-                            onSelect(null)
+                            currentOnSelect(null)
                             return@detectTapGestures
                         }
                         var angle = Math.toDegrees(atan2((p.y - c.y).toDouble(), (p.x - c.x).toDouble())).toFloat() + 90f
@@ -91,7 +95,7 @@ fun DonutChart(
                         slices.forEachIndexed { i, s ->
                             val sweep = s.value / total * 360f
                             if (angle >= acc && angle < acc + sweep) {
-                                onSelect(if (selected == i) null else i)
+                                currentOnSelect(if (currentSelected == i) null else i)
                                 return@detectTapGestures
                             }
                             acc += sweep

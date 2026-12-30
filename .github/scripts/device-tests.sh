@@ -67,8 +67,10 @@ adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.
 
 # 1. Repository / database integration tests
 instr repository com.moneytracker.app.FinanceRepositoryTest
+instr recurring_and_upgrade com.moneytracker.app.RecurringRepositoryTest
 # 2. End-to-end UI flows
 instr ui_flows com.moneytracker.app.UiFlowTest
+instr ui_regressions com.moneytracker.app.RegressionUiTest
 # 2b. Arabic: first-launch picker, switching both ways, and money flows in the RTL interface
 instr language_first_launch com.moneytracker.app.FirstLaunchLanguageTest
 instr language_switch com.moneytracker.app.LanguageSwitchTest

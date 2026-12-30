@@ -7,22 +7,29 @@ import com.moneytracker.app.core.MoneyMath
 import com.moneytracker.app.data.db.AppDatabase
 import com.moneytracker.app.data.db.Category
 import com.moneytracker.app.data.db.MoneyTransaction
+import com.moneytracker.app.data.db.RecurringRule
+import com.moneytracker.app.data.db.RepeatEvery
 import com.moneytracker.app.data.db.TxType
 import com.moneytracker.app.domain.Balances
 import com.moneytracker.app.domain.FinanceException
 import com.moneytracker.app.domain.Ledger
+import com.moneytracker.app.domain.Recurrence
 import com.moneytracker.app.domain.Validation
 import com.moneytracker.app.i18n.EnStrings
 import com.moneytracker.app.i18n.ArStrings
 import com.moneytracker.app.i18n.S
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.time.LocalDate
+import java.time.LocalTime
 
 /** Everything the UI needs, emitted again after every change in the database. */
 data class FinanceSnapshot(
     val categories: List<Category>,
     val transactions: List<MoneyTransaction>,
+    val recurring: List<RecurringRule> = emptyList(),
 ) {
     val balances: Balances by lazy { Ledger.balances(transactions) }
     val activeCategories: List<Category> by lazy { categories.filter { !it.archived } }
@@ -56,6 +63,9 @@ data class CategoryInput(
     val targetDate: LocalDate? = null,
 )
 
+/** Everything needed to put a deleted transaction back exactly as it was. */
+data class DeletedTransaction(val transaction: MoneyTransaction, val autoReturnIds: List<Long>)
+
 sealed interface DeleteCategoryResult {
     data object Deleted : DeleteCategoryResult
     data class Archived(val returnedToAvailable: Long) : DeleteCategoryResult
@@ -73,11 +83,14 @@ class FinanceRepository(
 ) {
     private val categoryDao = db.categoryDao()
     private val txDao = db.transactionDao()
+    private val recurringDao = db.recurringDao()
+    private val recurringLock = Mutex()
 
     val snapshot: Flow<FinanceSnapshot> =
-        combine(categoryDao.observeAll(), txDao.observeAll()) { c, t -> FinanceSnapshot(c, t) }
+        combine(categoryDao.observeAll(), txDao.observeAll(), recurringDao.observeAll()) { c, t, r -> FinanceSnapshot(c, t, r) }
 
-    suspend fun currentSnapshot(): FinanceSnapshot = FinanceSnapshot(categoryDao.getAll(), txDao.getAll())
+    suspend fun currentSnapshot(): FinanceSnapshot =
+        FinanceSnapshot(categoryDao.getAll(), txDao.getAll(), recurringDao.getAll())
 
     suspend fun getTransaction(id: Long): MoneyTransaction? = txDao.get(id)
 
@@ -120,13 +133,153 @@ class FinanceRepository(
                 updatedAt = clock(),
             )
         )
+        returnMoneyFromDeletedCategories()
         ensureConsistent()
     }
 
-    suspend fun deleteTransaction(id: Long) = db.withTransaction {
-        if (txDao.delete(id) == 0) throw FinanceException(S.txNotExists)
+    suspend fun deleteTransaction(id: Long): DeletedTransaction = db.withTransaction {
+        val existing = txDao.get(id) ?: throw FinanceException(S.txNotExists)
+        txDao.delete(id)
+        val returned = returnMoneyFromDeletedCategories()
+        ensureConsistent()
+        DeletedTransaction(existing, returned)
+    }
+
+    /** Undo of [deleteTransaction]. Refused if the money has been used in the meantime. */
+    suspend fun restoreTransaction(deleted: DeletedTransaction) = db.withTransaction {
+        deleted.autoReturnIds.forEach { txDao.delete(it) }
+        for (cid in listOfNotNull(deleted.transaction.categoryId, deleted.transaction.toCategoryId)) {
+            categoryDao.get(cid) ?: throw FinanceException(S.categoryNotExists)
+        }
+        txDao.insert(deleted.transaction)
         ensureConsistent()
     }
+
+    /**
+     * Editing or deleting an old transaction of a deleted category can leave money in it, where the
+     * user could no longer see or use it. Any such money goes back to Available.
+     */
+    private suspend fun returnMoneyFromDeletedCategories(): List<Long> {
+        val balances = Ledger.balances(txDao.getAll())
+        val now = clock()
+        return categoryDao.getAll().filter { it.archived && balances.of(it.id) > 0 }.map { c ->
+            txDao.insert(
+                MoneyTransaction(
+                    type = TxType.TRANSFER,
+                    amount = balances.of(c.id),
+                    categoryId = c.id,
+                    toCategoryId = null,
+                    description = S.returnedFrom(c.name),
+                    timestamp = now,
+                    createdAt = now,
+                    updatedAt = now,
+                )
+            )
+        }
+    }
+
+    // ---------------------------------------------------------------- repeating transactions
+
+    /** Records [draft] now and repeats it from its date on. */
+    suspend fun addRepeatingTransaction(draft: TxDraft, every: RepeatEvery): Long = db.withTransaction {
+        val txId = addTransaction(draft)
+        val saved = txDao.get(txId)!!
+        val anchor = Dates.localDate(saved.timestamp)
+        recurringDao.insert(
+            RecurringRule(
+                type = saved.type,
+                amount = saved.amount,
+                categoryId = saved.categoryId,
+                toCategoryId = saved.toCategoryId,
+                description = saved.description,
+                note = saved.note,
+                frequency = every,
+                anchorDate = anchor.toEpochDay(),
+                nextDate = Recurrence.nextAfter(anchor, every, anchor).toEpochDay(),
+                createdAt = clock(),
+            )
+        )
+    }
+
+    /**
+     * Records every occurrence that is due up to [today] and returns how many were added.
+     * An occurrence that would overdraw a place stays due and is tried again next time
+     * (also later in the same run: a salary may arrive after the rent was due).
+     */
+    suspend fun applyDueRecurring(today: LocalDate = LocalDate.now()): Int = recurringLock.withLock {
+        db.withTransaction { returnMoneyFromDeletedCategories() }
+        var added = 0
+        do {
+            var progressed = false
+            val blocked = HashSet<Long>()
+            while (added < MAX_DUE_PER_RUN) {
+                val rule = recurringDao.getAll()
+                    .filter { it.active && it.nextDate <= today.toEpochDay() && it.id !in blocked }
+                    .minWithOrNull(
+                        compareBy<RecurringRule> { it.nextDate }
+                            .thenBy { if (it.type == TxType.INCOME) 0 else if (it.type == TxType.TRANSFER) 1 else 2 }
+                            .thenBy { it.id }
+                    ) ?: break
+                if (recordOccurrence(rule)) {
+                    added++
+                    progressed = true
+                } else {
+                    blocked += rule.id
+                }
+            }
+        } while (progressed && blocked.isNotEmpty() && added < MAX_DUE_PER_RUN)
+        added
+    }
+
+    private suspend fun recordOccurrence(rule: RecurringRule): Boolean = try {
+        db.withTransaction {
+            val date = LocalDate.ofEpochDay(rule.nextDate)
+            val at = minOf(clock(), Dates.toMillis(date.atTime(LocalTime.of(9, 0))))
+            addTransaction(
+                TxDraft(rule.type, rule.amount, rule.categoryId, rule.toCategoryId, rule.description, rule.note, at)
+            )
+            recurringDao.update(rule.copy(nextDate = following(rule, date)))
+        }
+        true
+    } catch (e: FinanceException) {
+        false
+    }
+
+    private fun following(rule: RecurringRule, after: LocalDate): Long =
+        Recurrence.nextAfter(LocalDate.ofEpochDay(rule.anchorDate), rule.frequency, after).toEpochDay()
+
+    private suspend fun rule(id: Long): RecurringRule =
+        recurringDao.get(id) ?: throw FinanceException(S.recurringNotExists)
+
+    /** Pauses or resumes. Occurrences missed while paused are not added afterwards. */
+    suspend fun setRecurringActive(id: Long, active: Boolean) = db.withTransaction {
+        val r = rule(id)
+        if (!active) {
+            recurringDao.update(r.copy(active = false))
+        } else {
+            for (cid in listOfNotNull(r.categoryId, r.toCategoryId)) {
+                val c = categoryDao.get(cid) ?: throw FinanceException(S.categoryNotExists)
+                if (c.archived) throw FinanceException(S.recurringCategoryDeleted(c.name))
+            }
+            val yesterday = LocalDate.now().minusDays(1)
+            val next = if (r.nextDate <= yesterday.toEpochDay()) following(r, yesterday) else r.nextDate
+            recurringDao.update(r.copy(active = true, nextDate = next))
+        }
+    }
+
+    suspend fun setRecurringAmount(id: Long, amount: Long) = db.withTransaction {
+        if (amount <= 0) throw FinanceException(S.amountGtZero)
+        if (amount > MoneyMath.MAX_AMOUNT) throw FinanceException(S.amountTooLarge)
+        recurringDao.update(rule(id).copy(amount = amount))
+    }
+
+    /** Leaves out the next occurrence only. */
+    suspend fun skipRecurring(id: Long) = db.withTransaction {
+        val r = rule(id)
+        recurringDao.update(r.copy(nextDate = following(r, LocalDate.ofEpochDay(r.nextDate))))
+    }
+
+    suspend fun deleteRecurring(id: Long) = recurringDao.delete(id)
 
     private suspend fun validateDraft(draft: TxDraft, existing: MoneyTransaction?): TxDraft {
         if (draft.amount <= 0) throw FinanceException(S.amountGtZero)
@@ -239,6 +392,7 @@ class FinanceRepository(
     suspend fun deleteCategory(id: Long): DeleteCategoryResult = db.withTransaction {
         val c = categoryDao.get(id) ?: throw FinanceException(S.categoryNotExists)
         if (txDao.countForCategory(id) == 0) {
+            recurringDao.deleteForCategory(id)
             categoryDao.delete(id)
             return@withTransaction DeleteCategoryResult.Deleted
         }
@@ -259,6 +413,7 @@ class FinanceRepository(
             )
         }
         categoryDao.update(c.copy(archived = true))
+        recurringDao.pauseForCategory(id)
         ensureConsistent()
         DeleteCategoryResult.Archived(balance.coerceAtLeast(0))
     }
@@ -274,21 +429,33 @@ class FinanceRepository(
     // ---------------------------------------------------------------- bulk
 
     suspend fun resetAll() = db.withTransaction {
+        recurringDao.deleteAll()
         txDao.deleteAll()
         categoryDao.deleteAll()
     }
 
     /** Replaces all data atomically (used by restore). Validated before anything is deleted. */
-    suspend fun replaceAll(categories: List<Category>, transactions: List<MoneyTransaction>) {
+    suspend fun replaceAll(
+        categories: List<Category>,
+        transactions: List<MoneyTransaction>,
+        recurring: List<RecurringRule> = emptyList(),
+    ) {
         Validation.balanceProblem(categories, transactions, formatter())?.let {
             throw FinanceException(S.backupInconsistent(it))
         }
         db.withTransaction {
+            recurringDao.deleteAll()
             txDao.deleteAll()
             categoryDao.deleteAll()
             categoryDao.insertAll(categories)
             txDao.insertAll(transactions)
+            recurringDao.insertAll(recurring)
             ensureConsistent()
         }
+    }
+
+    private companion object {
+        /** Safety net against a runaway catch-up (e.g. the phone's clock was far in the future). */
+        const val MAX_DUE_PER_RUN = 500
     }
 }

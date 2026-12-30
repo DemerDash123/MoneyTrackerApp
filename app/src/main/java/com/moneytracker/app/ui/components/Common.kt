@@ -374,6 +374,21 @@ fun ConfirmDialog(
     )
 }
 
+/** One line that shrinks to fit instead of cutting an amount off ("1,234.5…"), e.g. with large system fonts. */
+@Composable
+fun FitText(text: String, style: TextStyle, modifier: Modifier = Modifier, color: Color = Color.Unspecified) {
+    var scale by remember(text, style) { mutableFloatStateOf(1f) }
+    Text(
+        text,
+        modifier = modifier,
+        style = style.copy(fontSize = style.fontSize * scale),
+        color = color,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        onTextLayout = { if (it.hasVisualOverflow && scale > 0.55f) scale *= 0.92f },
+    )
+}
+
 /** A small "label / value" block used in summary cards. */
 @Composable
 fun StatBlock(
@@ -388,23 +403,25 @@ fun StatBlock(
     Column(modifier) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = labelColor, maxLines = 1)
         Spacer(Modifier.height(2.dp))
-        Text(
-            value, style = valueStyle, color = valueColor, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = if (tag != null) Modifier.testTag(tag) else Modifier,
-        )
+        FitText(value, style = valueStyle, color = valueColor, modifier = if (tag != null) Modifier.testTag(tag) else Modifier)
     }
 }
 
 /** Horizontal bar made of weighted coloured segments (e.g. how money is allocated). */
 @Composable
-fun SegmentedBar(segments: List<Pair<Float, Color>>, modifier: Modifier = Modifier, height: Dp = 12.dp) {
+fun SegmentedBar(
+    segments: List<Pair<Float, Color>>,
+    modifier: Modifier = Modifier,
+    height: Dp = 12.dp,
+    track: Color = MaterialTheme.colorScheme.surfaceVariant,
+) {
     val total = segments.sumOf { it.first.toDouble() }.toFloat()
     Row(
         modifier
             .fillMaxWidth()
             .height(height)
             .clip(RoundedCornerShape(height))
-            .background(MaterialTheme.colorScheme.surfaceVariant),
+            .background(track),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         if (total > 0f) {

@@ -1,5 +1,6 @@
 package com.moneytracker.app.i18n
 
+import com.moneytracker.app.data.db.RepeatEvery
 import com.moneytracker.app.data.db.TxType
 import com.moneytracker.app.domain.Granularity
 import java.util.Locale
@@ -395,6 +396,35 @@ abstract class Strings {
     abstract val spendingByCategory: String
     abstract val noExpensesThisMonth: String
 
+    // Undo / copy / quick entry
+    abstract val undo: String
+    abstract val duplicate: String
+    abstract val usedBefore: String
+    abstract val moreSuggestions: String
+    abstract fun dailyAllowance(amount: String, days: Long): String
+
+    // Repeating transactions
+    abstract val recurring: String
+    abstract val recurringSub: String
+    abstract val newRecurring: String
+    abstract val doesNotRepeat: String
+    abstract fun every(r: RepeatEvery): String
+    abstract val repeatHint: String
+    abstract val noRecurring: String
+    abstract val comingUp: String
+    abstract fun nextOn(date: String): String
+    abstract fun dueOn(date: String): String
+    abstract val waitingForMoney: String
+    abstract val paused: String
+    abstract val skipOnce: String
+    abstract val changeAmount: String
+    abstract val deleteRecurringTitle: String
+    abstract val deleteRecurringMessage: String
+    abstract val recurringNotExists: String
+    abstract fun recurringCategoryDeleted(name: String): String
+    abstract fun recurringAdded(n: Int): String
+    abstract val backupInvalidRecurring: String
+
     // Language picker
     abstract val chooseLanguageTitle: String
 }
@@ -491,7 +521,7 @@ object EnStrings : Strings() {
     override val description = "Description"
     override val notesOptional = "Notes (optional)"
     override val deleteTxTitle = "Delete transaction?"
-    override val deleteTxMessage = "Its effect on your balances will be reversed. This can't be undone."
+    override val deleteTxMessage = "Its effect on your balances will be reversed."
     override val tipCreateCategories = "Tip: create categories in My Money to organise your money."
     override val notEnoughSuffix = "  (not enough money)"
 
@@ -776,6 +806,37 @@ object EnStrings : Strings() {
     override val spendingByCategory = "Spending by category"
     override val noExpensesThisMonth = "No expenses this month."
 
+    override val undo = "Undo"
+    override val duplicate = "Add again"
+    override val usedBefore = "Used before"
+    override val moreSuggestions = "More suggestions"
+    override fun dailyAllowance(amount: String, days: Long) = "You can spend about $amount a day · ${daysLeft(days)} this month"
+
+    override val recurring = "Repeating transactions"
+    override val recurringSub = "Salary, rent and subscriptions added for you"
+    override val newRecurring = "New repeating"
+    override val doesNotRepeat = "Doesn't repeat"
+    override fun every(r: RepeatEvery) = when (r) {
+        RepeatEvery.WEEKLY -> "Every week"
+        RepeatEvery.MONTHLY -> "Every month"
+        RepeatEvery.YEARLY -> "Every year"
+    }
+    override val repeatHint = "Saved now, then added again on each date when you open the app."
+    override val noRecurring = "Nothing repeats yet"
+    override val comingUp = "Coming up"
+    override fun nextOn(date: String) = "Next: $date"
+    override fun dueOn(date: String) = "Due $date"
+    override val waitingForMoney = "Not enough money yet. It will be added as soon as there is."
+    override val paused = "Paused"
+    override val skipOnce = "Skip next"
+    override val changeAmount = "Change amount"
+    override val deleteRecurringTitle = "Stop repeating?"
+    override val deleteRecurringMessage = "Transactions that were already added stay in your history."
+    override val recurringNotExists = "This repeating transaction no longer exists."
+    override fun recurringCategoryDeleted(name: String) = "“$name” was deleted. Restore it first, or create a new repeating transaction."
+    override fun recurringAdded(n: Int) = if (n == 1) "1 repeating transaction added" else "$n repeating transactions added"
+    override val backupInvalidRecurring = "The backup contains an invalid repeating transaction."
+
     override val chooseLanguageTitle = "Choose your language"
 }
 
@@ -879,7 +940,7 @@ object ArStrings : Strings() {
     override val description = "الوصف"
     override val notesOptional = "ملاحظات (اختياري)"
     override val deleteTxTitle = "حذف المعاملة؟"
-    override val deleteTxMessage = "سيتم عكس أثرها على أرصدتك. لا يمكن التراجع عن ذلك."
+    override val deleteTxMessage = "سيتم عكس أثرها على أرصدتك."
     override val tipCreateCategories = "نصيحة: أنشئ فئات في «أموالي» لتنظيم مالك."
     override val notEnoughSuffix = "  (المبلغ غير كافٍ)"
 
@@ -1163,6 +1224,38 @@ object ArStrings : Strings() {
     override val deletedWord = "محذوفة"
     override val spendingByCategory = "الإنفاق حسب الفئة"
     override val noExpensesThisMonth = "لا توجد مصروفات هذا الشهر."
+
+    override val undo = "تراجع"
+    override val duplicate = "إضافة مرة أخرى"
+    override val usedBefore = "استخدمته سابقاً"
+    override val moreSuggestions = "اقتراحات أخرى"
+    override fun dailyAllowance(amount: String, days: Long) = "يمكنك صرف حوالي $amount يومياً · ${daysLeft(days)} في هذا الشهر"
+
+    override val recurring = "المعاملات المتكررة"
+    override val recurringSub = "الراتب والإيجار والاشتراكات تُضاف تلقائياً"
+    override val newRecurring = "معاملة متكررة"
+    override val doesNotRepeat = "لا تتكرر"
+    override fun every(r: RepeatEvery) = when (r) {
+        RepeatEvery.WEEKLY -> "كل أسبوع"
+        RepeatEvery.MONTHLY -> "كل شهر"
+        RepeatEvery.YEARLY -> "كل سنة"
+    }
+    override val repeatHint = "تُحفظ الآن، ثم تُضاف من جديد في كل موعد عند فتح التطبيق."
+    override val noRecurring = "لا توجد معاملات متكررة بعد"
+    override val comingUp = "القادم"
+    override fun nextOn(date: String) = "التالية: $date"
+    override fun dueOn(date: String) = "مستحقة في $date"
+    override val waitingForMoney = "المال غير كافٍ حالياً. ستُضاف فور توفره."
+    override val paused = "متوقفة مؤقتاً"
+    override val skipOnce = "تخطي التالية"
+    override val changeAmount = "تغيير المبلغ"
+    override val deleteRecurringTitle = "إيقاف التكرار؟"
+    override val deleteRecurringMessage = "المعاملات التي أُضيفت سابقاً ستبقى في سجلك."
+    override val recurringNotExists = "هذه المعاملة المتكررة لم تعد موجودة."
+    override fun recurringCategoryDeleted(name: String) = "تم حذف «$name». استعدها أولاً أو أنشئ معاملة متكررة جديدة."
+    override fun recurringAdded(n: Int) = "أُضيفت تلقائياً: " +
+        arCount(n.toLong(), "معاملة متكررة واحدة", "معاملتان متكررتان", "معاملات متكررة", "معاملة متكررة")
+    override val backupInvalidRecurring = "تحتوي النسخة الاحتياطية على معاملة متكررة غير صالحة."
 
     override val chooseLanguageTitle = "اختر لغتك"
 }

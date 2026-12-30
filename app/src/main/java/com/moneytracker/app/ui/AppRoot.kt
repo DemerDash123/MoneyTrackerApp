@@ -10,6 +10,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.Alignment
@@ -18,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -29,7 +31,6 @@ import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.navigation.NavDestination.Companion.hierarchy
-import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -39,6 +40,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.moneytracker.app.AppContainer
 import com.moneytracker.app.MoneyTrackerApplication
+import java.time.LocalDate
 import com.moneytracker.app.core.MoneyFormatter
 import com.moneytracker.app.i18n.AppLanguage
 import com.moneytracker.app.i18n.S
@@ -49,6 +51,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import com.moneytracker.app.data.db.RepeatEvery
 import com.moneytracker.app.data.db.TxType
 import com.moneytracker.app.ui.addedit.AddEditTransactionScreen
 import com.moneytracker.app.ui.addedit.AddEditViewModel
@@ -63,6 +66,8 @@ import com.moneytracker.app.ui.money.CategoryEditScreen
 import com.moneytracker.app.ui.money.CategoryEditViewModel
 import com.moneytracker.app.ui.money.MyMoneyScreen
 import com.moneytracker.app.ui.money.MyMoneyViewModel
+import com.moneytracker.app.ui.recurring.RecurringScreen
+import com.moneytracker.app.ui.recurring.RecurringViewModel
 import com.moneytracker.app.ui.reports.StatisticsScreen
 import com.moneytracker.app.ui.reports.StatisticsViewModel
 import com.moneytracker.app.ui.settings.SettingsScreen
@@ -85,6 +90,7 @@ object AppViewModelProvider {
         initializer { StatisticsViewModel(createSavedStateHandle(), container()) }
         initializer { CalendarViewModel(container()) }
         initializer { SettingsViewModel(container()) }
+        initializer { RecurringViewModel(container()) }
     }
 }
 
@@ -96,6 +102,10 @@ object Routes {
     const val SETTINGS = "settings"
     const val CALENDAR = "calendar"
     const val CURRENT = "current"
+    const val RECURRING = "recurring"
+    const val STATS_PATTERN = "stats?tab={tab}&ym={ym}"
+    const val ADD_PREFIX = "add?"
+    const val CATEGORY_EDIT_PREFIX = "categoryEdit?"
 
     /** Sentinel values for optional category args: -2 = not preset, -1 = Available. */
     const val UNSET = -2L
@@ -106,7 +116,12 @@ object Routes {
         from: Long = UNSET,
         to: Long = UNSET,
         txId: Long = -1L,
-    ) = "add?type=${type?.name ?: ""}&from=$from&to=$to&txId=$txId"
+        /** Pre-fill a new transaction from this one. */
+        copyOf: Long = -1L,
+        date: LocalDate? = null,
+        repeat: RepeatEvery? = null,
+    ) = "add?type=${type?.name ?: ""}&from=$from&to=$to&txId=$txId&copyOf=$copyOf" +
+        "&date=${date?.toString() ?: ""}&repeat=${repeat?.name ?: ""}"
 
     fun place(id: Long?): Long = id ?: AVAILABLE
     fun category(id: Long) = "category/$id"
@@ -120,20 +135,23 @@ private fun topLevelItems() = listOf(
     TopLevel(Routes.HOME, Routes.HOME, S.navHome, Icons.Rounded.Home, "nav_home"),
     TopLevel(Routes.TRANSACTIONS, Routes.TRANSACTIONS, S.navActivity, Icons.Rounded.Receipt, "nav_activity"),
     TopLevel(Routes.MONEY, Routes.MONEY, S.navMoney, Icons.Rounded.AccountBalanceWallet, "nav_money"),
-    TopLevel(Routes.stats(0), "stats?tab={tab}&ym={ym}", S.navStats, Icons.Rounded.Insights, "nav_stats"),
+    TopLevel(Routes.stats(0), Routes.STATS_PATTERN, S.navStats, Icons.Rounded.Insights, "nav_stats"),
     TopLevel(Routes.SETTINGS, Routes.SETTINGS, S.navSettings, Icons.Rounded.Settings, "nav_settings"),
 )
 
 @Composable
-fun MoneyTrackerRoot() {
+fun MoneyTrackerRoot(quickAdd: TxType? = null, onQuickAddHandled: () -> Unit = {}) {
     val nav = rememberNavController()
     val topLevel = remember { topLevelItems() }
     val backStack by nav.currentBackStackEntryAsState()
     val destination = backStack?.destination
+    val snackbar = remember { SnackbarHostState() }
+    NoticeEffect(snackbar)
     val showBar = topLevel.any { t -> destination?.hierarchy?.any { it.route == t.pattern } == true }
 
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        snackbarHost = { SnackbarHost(snackbar, if (showBar) Modifier else Modifier.navigationBarsPadding()) },
         bottomBar = {
             if (showBar) {
                 NavigationBar {
@@ -142,13 +160,7 @@ fun MoneyTrackerRoot() {
                         NavigationBarItem(
                             selected = selected,
                             onClick = {
-                                if (!selected) {
-                                    nav.navigate(item.route) {
-                                        popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
-                                }
+                                if (!selected) nav.openTab(item.route, item.pattern)
                             },
                             icon = { Icon(item.icon, contentDescription = null) },
                             label = { Text(item.label, maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall) },
@@ -165,13 +177,13 @@ fun MoneyTrackerRoot() {
             Modifier.fillMaxSize().padding(bottom = padding.calculateBottomPadding()),
             contentAlignment = Alignment.TopCenter,
         ) {
-            AppNavHost(nav, Modifier.fillMaxSize().widthIn(max = 760.dp))
+            AppNavHost(nav, Modifier.fillMaxSize().widthIn(max = 760.dp), quickAdd, onQuickAddHandled)
         }
     }
 }
 
 @Composable
-private fun AppNavHost(nav: NavHostController, modifier: Modifier) {
+private fun AppNavHost(nav: NavHostController, modifier: Modifier, quickAdd: TxType?, onQuickAddHandled: () -> Unit) {
     val longArg = { name: String, def: Long -> navArgument(name) { type = NavType.LongType; defaultValue = def } }
     NavHost(
         navController = nav,
@@ -186,7 +198,7 @@ private fun AppNavHost(nav: NavHostController, modifier: Modifier) {
         composable(Routes.TRANSACTIONS) { TransactionsScreen(nav) }
         composable(Routes.MONEY) { MyMoneyScreen(nav) }
         composable(
-            "stats?tab={tab}&ym={ym}",
+            Routes.STATS_PATTERN,
             arguments = listOf(
                 navArgument("tab") { type = NavType.IntType; defaultValue = 0 },
                 navArgument("ym") { type = NavType.StringType; defaultValue = "" },
@@ -195,13 +207,17 @@ private fun AppNavHost(nav: NavHostController, modifier: Modifier) {
         composable(Routes.SETTINGS) { SettingsScreen(nav) }
         composable(Routes.CALENDAR) { CalendarScreen(nav) }
         composable(Routes.CURRENT) { CurrentMoneyScreen(nav) }
+        composable(Routes.RECURRING) { RecurringScreen(nav) }
         composable(
-            "add?type={type}&from={from}&to={to}&txId={txId}",
+            "add?type={type}&from={from}&to={to}&txId={txId}&copyOf={copyOf}&date={date}&repeat={repeat}",
             arguments = listOf(
                 navArgument("type") { type = NavType.StringType; defaultValue = "" },
                 longArg("from", Routes.UNSET),
                 longArg("to", Routes.UNSET),
                 longArg("txId", -1L),
+                longArg("copyOf", -1L),
+                navArgument("date") { type = NavType.StringType; defaultValue = "" },
+                navArgument("repeat") { type = NavType.StringType; defaultValue = "" },
             ),
             enterTransition = { fadeIn(tween(200)) + slideInHorizontally(tween(260)) { it / 6 } },
             exitTransition = { ExitTransition.None },
@@ -218,6 +234,30 @@ private fun AppNavHost(nav: NavHostController, modifier: Modifier) {
                 navArgument("goal") { type = NavType.BoolType; defaultValue = false },
             ),
         ) { CategoryEditScreen(nav) }
+    }
+    // After NavHost, so the graph exists when the app is opened straight from a shortcut.
+    LaunchedEffect(quickAdd) {
+        if (quickAdd != null) {
+            nav.navigate(Routes.add(quickAdd))
+            onQuickAddHandled()
+        }
+    }
+}
+
+/** Shows [com.moneytracker.app.Notices] from anywhere in the app, with an optional action such as Undo. */
+@Composable
+private fun NoticeEffect(snackbar: SnackbarHostState) {
+    val app = LocalContext.current.applicationContext as MoneyTrackerApplication
+    val notice by app.container.notices.current.collectAsStateWithLifecycle()
+    LaunchedEffect(notice) {
+        val n = notice ?: return@LaunchedEffect
+        val result = snackbar.showSnackbar(
+            n.text,
+            actionLabel = n.actionLabel,
+            duration = if (n.actionLabel != null) SnackbarDuration.Long else SnackbarDuration.Short,
+        )
+        app.container.notices.done(n)
+        if (result == SnackbarResult.ActionPerformed) n.action()
     }
 }
 

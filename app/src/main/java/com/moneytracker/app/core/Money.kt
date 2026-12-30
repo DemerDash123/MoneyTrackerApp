@@ -79,6 +79,7 @@ class MoneyFormatter(val currency: String, val decimals: Int, val isolate: Boole
             a >= 1_000 -> one(value / 1_000) + "K"
             a >= 10 || decimals == 0 -> String.format(Locale.US, "%.0f", value)
             a == 0.0 -> "0"
+            a < 1 -> String.format(Locale.US, "%.2f", value).trimEnd('0').trimEnd('.')
             else -> one(value)
         }
     }
@@ -92,7 +93,9 @@ class MoneyFormatter(val currency: String, val decimals: Int, val isolate: Boole
         if (s.isEmpty()) return AmountParse.Empty
         s = when {
             s.contains('.') -> s.replace(",", "")
-            s.count { it == ',' } == 1 && s.substringAfter(',').length != 3 -> s.replace(',', '.')
+            // One comma: "12,5" is a decimal, "1,250" is thousands - but "0,500" can only be half a unit.
+            s.count { it == ',' } == 1 &&
+                (s.substringAfter(',').length != 3 || s.substringBefore(',').all { it == '0' }) -> s.replace(',', '.')
             else -> s.replace(",", "")
         }
         if (s.startsWith("-")) return AmountParse.Error(S.amountGtZero)
@@ -125,7 +128,7 @@ class MoneyFormatter(val currency: String, val decimals: Int, val isolate: Boole
                         in '٠'..'٩' -> '0' + (c - '٠')
                         in '۰'..'۹' -> '0' + (c - '۰')
                         '٫' -> '.'
-                        '٬' -> ','
+                        '٬', '،' -> ','
                         else -> c
                     }
                 )

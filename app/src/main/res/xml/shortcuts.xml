@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Long-press the app icon: record an expense or income in one step. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="add_expense"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_expense"
+        android:shortcutShortLabel="@string/shortcut_expense">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.moneytracker.app"
+            android:targetClass="com.moneytracker.app.MainActivity">
+            <extra android:name="quick_add" android:value="EXPENSE" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="add_income"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_income"
+        android:shortcutShortLabel="@string/shortcut_income">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.moneytracker.app"
+            android:targetClass="com.moneytracker.app.MainActivity">
+            <extra android:name="quick_add" android:value="INCOME" />
+        </intent>
+    </shortcut>
+</shortcuts>

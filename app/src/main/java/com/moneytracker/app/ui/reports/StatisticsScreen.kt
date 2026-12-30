@@ -47,6 +47,7 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import com.moneytracker.app.ui.LocalMoney
 import com.moneytracker.app.ui.Routes
+import com.moneytracker.app.ui.open
 import com.moneytracker.app.ui.components.*
 import com.moneytracker.app.ui.theme.FinanceTheme
 import kotlinx.coroutines.Dispatchers
@@ -503,7 +504,7 @@ private fun SpendingBreakdown(s: StatsState, nav: NavController) {
                     val txs = o.spendingTx[sp.categoryId].orEmpty()
                     Spacer(Modifier.height(6.dp))
                     txs.take(5).forEach { t ->
-                        TransactionRow(t, s.snapshot, showDate = true) { nav.navigate(Routes.add(txId = t.id)) }
+                        TransactionRow(t, s.snapshot, showDate = true) { nav.open(Routes.add(txId = t.id)) }
                     }
                     if (txs.size > 5) {
                         Text(S.more(txs.size - 5), style = MaterialTheme.typography.bodySmall,

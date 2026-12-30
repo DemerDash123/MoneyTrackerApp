@@ -7,6 +7,8 @@ import androidx.room.PrimaryKey
 
 enum class TxType { INCOME, EXPENSE, TRANSFER }
 
+enum class RepeatEvery { WEEKLY, MONTHLY, YEARLY }
+
 /**
  * A money category / fund ("Food", "Savings", "New phone" ...).
  * Its balance is never stored: it is always derived from the transaction ledger,
@@ -69,4 +71,27 @@ data class MoneyTransaction(
     val timestamp: Long,
     val createdAt: Long = 0,
     val updatedAt: Long = 0,
+)
+
+/**
+ * A transaction that repeats (salary, rent, subscriptions). When [nextDate] arrives the app records a
+ * normal transaction and moves [nextDate] on. Dates are LocalDate.toEpochDay().
+ * Category ids are plain values (no foreign key): deleting a category pauses or removes its rules.
+ */
+@Entity(tableName = "recurring")
+data class RecurringRule(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val type: TxType,
+    /** Always positive, milli-units. */
+    val amount: Long,
+    val categoryId: Long? = null,
+    val toCategoryId: Long? = null,
+    val description: String = "",
+    val note: String = "",
+    val frequency: RepeatEvery,
+    /** First date; every occurrence is counted from it. */
+    val anchorDate: Long,
+    val nextDate: Long,
+    val active: Boolean = true,
+    val createdAt: Long = 0,
 )

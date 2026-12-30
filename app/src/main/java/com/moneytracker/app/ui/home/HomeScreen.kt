@@ -32,11 +32,13 @@ import com.moneytracker.app.core.Dates
 import com.moneytracker.app.core.TimeRange
 import com.moneytracker.app.data.FinanceSnapshot
 import com.moneytracker.app.data.db.MoneyTransaction
+import com.moneytracker.app.data.db.RecurringRule
 import com.moneytracker.app.data.db.TxType
 import com.moneytracker.app.domain.Balances
 import com.moneytracker.app.domain.BudgetState
 import com.moneytracker.app.domain.BudgetStatus
 import com.moneytracker.app.domain.CategorySpend
+import com.moneytracker.app.domain.DailyAllowance
 import com.moneytracker.app.domain.PeriodSummary
 import com.moneytracker.app.domain.Reports
 import com.moneytracker.app.ui.AppViewModelProvider
@@ -44,7 +46,11 @@ import com.moneytracker.app.i18n.S
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import com.moneytracker.app.ui.LocalMoney
 import com.moneytracker.app.ui.Routes
+import com.moneytracker.app.ui.open
+import com.moneytracker.app.ui.openTab
+import com.moneytracker.app.ui.openStats
 import com.moneytracker.app.ui.components.*
+import com.moneytracker.app.ui.recurring.toPreview
 import com.moneytracker.app.ui.theme.AmountStyle
 import com.moneytracker.app.ui.theme.FinanceTheme
 import kotlinx.coroutines.Dispatchers
@@ -56,6 +62,7 @@ import kotlinx.coroutines.flow.stateIn
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.YearMonth
+import kotlin.math.roundToInt
 
 data class HomeState(
     val snapshot: FinanceSnapshot,
@@ -65,6 +72,9 @@ data class HomeState(
     val monthSpending: List<CategorySpend>,
     val budgets: List<BudgetStatus>,
     val recent: List<MoneyTransaction>,
+    val allowance: DailyAllowance?,
+    /** Repeating transactions still running, soonest first. */
+    val upcoming: List<RecurringRule>,
 )
 
 class HomeViewModel(container: AppContainer) : ViewModel() {
@@ -80,6 +90,8 @@ class HomeViewModel(container: AppContainer) : ViewModel() {
                 monthSpending = Reports.spendingByCategory(s.transactions, monthRange),
                 budgets = Reports.budgets(s.transactions, s.categories, ym),
                 recent = s.transactions.take(6),
+                allowance = Reports.dailyAllowance(s.transactions, s.categories, s.balances, LocalDate.now()),
+                upcoming = s.recurring.filter { it.active }.sortedBy { it.nextDate },
             )
         }
         .flowOn(Dispatchers.Default)
@@ -109,7 +121,7 @@ fun HomeScreen(nav: NavController, vm: HomeViewModel = viewModel(factory = AppVi
                     }
                 },
                 actions = {
-                    IconButton(onClick = { nav.navigate(Routes.CALENDAR) }) {
+                    IconButton(onClick = { nav.open(Routes.CALENDAR) }) {
                         Icon(Icons.Rounded.CalendarMonth, contentDescription = S.calendar)
                     }
                 },
@@ -127,17 +139,20 @@ fun HomeScreen(nav: NavController, vm: HomeViewModel = viewModel(factory = AppVi
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            item { BalanceHero(s.balances) { nav.navigate(Routes.CURRENT) } }
+            item { BalanceHero(s.balances) { nav.open(Routes.CURRENT) } }
             item { QuickActions(nav) }
-            item { MonthCard(s, onOpen = { nav.navigate(Routes.stats(1)) }) }
+            item { MonthCard(s, onOpen = { nav.openStats(1) }) }
             val alerts = s.budgets.filter { it.state != BudgetState.OK }
             if (alerts.isNotEmpty()) {
-                item { BudgetAlerts(alerts) { nav.navigate(Routes.category(it)) } }
+                item { BudgetAlerts(alerts) { nav.open(Routes.category(it)) } }
             }
-            item { AllocationCard(s, onOpen = { nav.navigate(Routes.MONEY) }) }
-            item { SpendingCard(s, onOpen = { nav.navigate(Routes.stats(0)) }) }
+            if (s.upcoming.isNotEmpty()) {
+                item { UpcomingCard(s) { nav.open(Routes.RECURRING) } }
+            }
+            item { AllocationCard(s, onOpen = { nav.openTab(Routes.MONEY) }) }
+            item { SpendingCard(s, onOpen = { nav.openStats(0) }) }
             item {
-                SectionHeader(S.recentTransactions, action = S.seeAll, onAction = { nav.navigate(Routes.TRANSACTIONS) })
+                SectionHeader(S.recentTransactions, action = S.seeAll, onAction = { nav.openTab(Routes.TRANSACTIONS) })
             }
             if (s.recent.isEmpty()) {
                 item {
@@ -147,7 +162,7 @@ fun HomeScreen(nav: NavController, vm: HomeViewModel = viewModel(factory = AppVi
                             S.noTransactionsYet,
                             S.addFirstIncome,
                             actionLabel = S.addIncome,
-                            onAction = { nav.navigate(Routes.add(TxType.INCOME)) },
+                            onAction = { nav.open(Routes.add(TxType.INCOME)) },
                         )
                     }
                 }
@@ -155,7 +170,7 @@ fun HomeScreen(nav: NavController, vm: HomeViewModel = viewModel(factory = AppVi
                 item {
                     AppCard(contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)) {
                         s.recent.forEach { t ->
-                            TransactionRow(t, s.snapshot, showDate = true) { nav.navigate(Routes.add(txId = t.id)) }
+                            TransactionRow(t, s.snapshot, showDate = true) { nav.open(Routes.add(txId = t.id)) }
                         }
                     }
                 }
@@ -182,12 +197,10 @@ private fun BalanceHero(b: Balances, onClick: () -> Unit) {
                 Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Color.White.copy(alpha = 0.8f))
             }
             Spacer(Modifier.height(4.dp))
-            Text(
+            FitText(
                 money.format(b.total),
                 color = Color.White,
                 style = AmountStyle.copy(fontSize = 34.sp),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.testTag("totalBalance"),
             )
             Spacer(Modifier.height(18.dp))
@@ -217,6 +230,7 @@ private fun BalanceHero(b: Balances, onClick: () -> Unit) {
                         b.available.toFloat() to Color.White.copy(alpha = 0.35f),
                     ),
                     height = 8.dp,
+                    track = Color.Transparent,
                 )
             }
         }
@@ -228,16 +242,16 @@ private fun QuickActions(nav: NavController) {
     val fc = FinanceTheme.colors
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         QuickAction(S.income, Icons.Rounded.ArrowDownward, fc.income, Modifier.weight(1f).testTag("quickIncome")) {
-            nav.navigate(Routes.add(TxType.INCOME))
+            nav.open(Routes.add(TxType.INCOME))
         }
         QuickAction(S.expense, Icons.Rounded.ArrowUpward, fc.expense, Modifier.weight(1f).testTag("quickExpense")) {
-            nav.navigate(Routes.add(TxType.EXPENSE))
+            nav.open(Routes.add(TxType.EXPENSE))
         }
         QuickAction(S.transfer, Icons.Rounded.SwapHoriz, fc.transfer, Modifier.weight(1f).testTag("quickTransfer")) {
-            nav.navigate(Routes.add(TxType.TRANSFER))
+            nav.open(Routes.add(TxType.TRANSFER))
         }
         QuickAction(S.allocate, Icons.Rounded.Savings, MaterialTheme.colorScheme.primary, Modifier.weight(1f).testTag("quickAllocate")) {
-            nav.navigate(Routes.add(TxType.TRANSFER, from = Routes.AVAILABLE))
+            nav.open(Routes.add(TxType.TRANSFER, from = Routes.AVAILABLE))
         }
     }
 }
@@ -289,13 +303,23 @@ private fun MonthCard(s: HomeState, onOpen: () -> Unit) {
         )
         if (s.month.income > 0) {
             Spacer(Modifier.height(10.dp))
-            val used = (s.month.expense.toFloat() / s.month.income).coerceIn(0f, 1f)
+            val used = s.month.expense.toFloat() / s.month.income
             ProgressBar(used, if (used > 0.9f) fc.expense else MaterialTheme.colorScheme.primary)
             Spacer(Modifier.height(4.dp))
             Text(
-                S.incomeSpentPct((used * 100).toInt()),
+                S.incomeSpentPct((used * 100).roundToInt()),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        s.allowance?.let { a ->
+            Spacer(Modifier.height(10.dp))
+            Text(
+                S.dailyAllowance(money.format(a.perDay), a.daysLeft.toLong()),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.testTag("dailyAllowance"),
             )
         }
         HorizontalDivider(Modifier.padding(vertical = 14.dp), color = MaterialTheme.colorScheme.outlineVariant)
@@ -341,6 +365,44 @@ private fun BudgetAlerts(alerts: List<BudgetStatus>, onOpen: (Long) -> Unit) {
                     )
                 }
             }
+        }
+    }
+}
+
+/** The next repeating transactions, and any that could not be added because money is missing. */
+@Composable
+private fun UpcomingCard(s: HomeState, onOpen: () -> Unit) {
+    val money = LocalMoney.current
+    val fc = FinanceTheme.colors
+    val today = LocalDate.now().toEpochDay()
+    AppCard(onClick = onOpen, modifier = Modifier.testTag("upcomingCard")) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(S.comingUp, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        s.upcoming.take(3).forEach { r ->
+            val waiting = r.nextDate <= today
+            val date = LocalDate.ofEpochDay(r.nextDate).format(Dates.mediumDate)
+            Spacer(Modifier.height(12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconBadge(if (waiting) Icons.Rounded.Warning else Icons.Rounded.EventRepeat, if (waiting) fc.warning else typeColor(r.type), size = 34.dp)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(transactionTitle(r.toPreview(), s.snapshot), style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        if (waiting) S.dueOn(date) else S.nextOn(date),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (waiting) fc.warning else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(money.format(r.amount), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = typeColor(r.type))
+            }
+        }
+        if (s.upcoming.any { it.nextDate <= today }) {
+            Spacer(Modifier.height(10.dp))
+            Text(S.waitingForMoney, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -410,7 +472,7 @@ private fun AllocationCard(s: HomeState, onOpen: () -> Unit) {
 private fun SpendingCard(s: HomeState, onOpen: () -> Unit) {
     val money = LocalMoney.current
     val fc = FinanceTheme.colors
-    var selected by remember { mutableStateOf<Int?>(null) }
+    var selected by remember(s.monthSpending) { mutableStateOf<Int?>(null) }
     AppCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(S.spendingThisMonth, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
@@ -467,7 +529,7 @@ private fun SpendingCard(s: HomeState, onOpen: () -> Unit) {
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        Text("${(sp.share * 100).toInt()}%", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                        Text("${(sp.share * 100).roundToInt()}%", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }

@@ -41,7 +41,8 @@ class UiFlowTest {
     private val rule = createAndroidComposeRule<MainActivity>()
 
     @get:Rule val chain: org.junit.rules.RuleChain = org.junit.rules.RuleChain
-        .outerRule(BeforeLaunch { TestSupport.resetApp() })
+        .outerRule(RetryHarnessRace())
+        .around(BeforeLaunch { TestSupport.resetApp() })
         .around(rule)
 
     private val fin get() = TestSupport.container.finance

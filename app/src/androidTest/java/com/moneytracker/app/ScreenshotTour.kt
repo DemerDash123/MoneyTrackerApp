@@ -14,6 +14,7 @@ import com.moneytracker.app.TestSupport.u
 import com.moneytracker.app.data.CategoryInput
 import com.moneytracker.app.data.ThemeMode
 import com.moneytracker.app.data.TxDraft
+import com.moneytracker.app.data.db.RepeatEvery
 import com.moneytracker.app.data.db.TxType
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -165,6 +166,11 @@ class ScreenshotTour {
         shot("16_settings")
 
         if (full) {
+            click("recurringSetting")
+            rule.waitForTag("recurringList")
+            shot("21_recurring")
+            back("recurringList")
+
             click("nav_home")
             click("totalBalance")
             rule.waitForTag("addMoney")
@@ -240,6 +246,12 @@ class ScreenshotTour {
             tx(TxType.EXPENSE, 16.9 * scale, food, null, t("Groceries", "بقالة"), day(24), 12)
             tx(TxType.EXPENSE, 8.0, null, null, t("Gift for friend", "هدية لصديق"), day(25), 13)
         }
+        f.addRepeatingTransaction(
+            TxDraft(TxType.EXPENSE, u(4.5), null, null, t("Phone plan", "باقة الهاتف"), "", at(today, 0)), RepeatEvery.MONTHLY,
+        )
+        f.addRepeatingTransaction(
+            TxDraft(TxType.INCOME, u(5.0), null, null, t("Pocket money", "مصروف الجيب"), "", at(today, 0)), RepeatEvery.WEEKLY,
+        )
         // A move between categories, and a deliberate over-budget month for Shopping
         tx(TxType.TRANSFER, 20.0, fun_, shopping, t("Moved for a sale", "نقل لأجل التخفيضات"), today, 9)
         tx(TxType.EXPENSE, 30.0, shopping, null, t("Weekend sale", "تخفيضات نهاية الأسبوع"), today, 10)

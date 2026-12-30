@@ -25,6 +25,8 @@ import com.moneytracker.app.ui.AppViewModelProvider
 import com.moneytracker.app.i18n.S
 import com.moneytracker.app.ui.LocalMoney
 import com.moneytracker.app.ui.Routes
+import com.moneytracker.app.ui.open
+import com.moneytracker.app.ui.goBack
 import com.moneytracker.app.ui.components.*
 import com.moneytracker.app.ui.home.HomeViewModel
 import com.moneytracker.app.ui.theme.AmountStyle
@@ -43,7 +45,7 @@ fun CurrentMoneyScreen(nav: NavController, vm: HomeViewModel = viewModel(factory
             TopAppBar(
                 title = { Text(S.currentMoney) },
                 navigationIcon = {
-                    IconButton(onClick = { nav.popBackStack() }) {
+                    IconButton(onClick = { nav.goBack() }) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = S.back)
                     }
                 },
@@ -86,7 +88,7 @@ fun CurrentMoneyScreen(nav: NavController, vm: HomeViewModel = viewModel(factory
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Button(
-                        onClick = { nav.navigate(Routes.add(TxType.INCOME)) },
+                        onClick = { nav.open(Routes.add(TxType.INCOME)) },
                         modifier = Modifier.weight(1f).height(56.dp).testTag("addMoney"),
                         shape = RoundedCornerShape(18.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = fc.income, contentColor = Color.White),
@@ -96,7 +98,7 @@ fun CurrentMoneyScreen(nav: NavController, vm: HomeViewModel = viewModel(factory
                         Text(S.addMoney)
                     }
                     Button(
-                        onClick = { nav.navigate(Routes.add(TxType.EXPENSE)) },
+                        onClick = { nav.open(Routes.add(TxType.EXPENSE)) },
                         modifier = Modifier.weight(1f).height(56.dp).testTag("subtractMoney"),
                         shape = RoundedCornerShape(18.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = fc.expense, contentColor = Color.White),
@@ -128,7 +130,7 @@ fun CurrentMoneyScreen(nav: NavController, vm: HomeViewModel = viewModel(factory
             }
             items(records, key = { it.id }) { t ->
                 AppCard(contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)) {
-                    TransactionRow(t, s.snapshot, showDate = true) { nav.navigate(Routes.add(txId = t.id)) }
+                    TransactionRow(t, s.snapshot, showDate = true) { nav.open(Routes.add(txId = t.id)) }
                 }
             }
         }

@@ -23,6 +23,18 @@ class MoneyFormatterTest {
         assertEquals(1L, ok(omr, "0.001"))
     }
 
+    @Test fun commaAfterZeroIsADecimalSeparator() {
+        assertEquals(500L, ok(omr, "0,500"))   // used to be read as 500 rials
+        assertEquals(750L, ok(omr, ",750"))
+        assertEquals(500L, ok(omr, "٠،٥٠٠"))   // Arabic comma
+        assertEquals(12_500L, ok(omr, "١٢،٥"))
+    }
+
+    @Test fun smallAxisLabelsAreNotRounded() {
+        assertEquals("0.25", omr.compact(250))
+        assertEquals("0.5", omr.compact(500))
+    }
+
     @Test fun acceptsArabicIndicDigits() {
         assertEquals(15_500L, ok(omr, "١٥٫٥"))
     }

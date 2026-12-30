@@ -1,6 +1,11 @@
 ## Money Tracker 1.2.0
 
-**Update:** install the APK below over the version you have. Your data is kept.
+**Updating from 1.0.0 or 1.1.0 (one time only):** those versions were signed with temporary keys, so Android will not install this one over them. To keep your data:
+1. In the old app: Settings → Back up, and save the file in Downloads.
+2. Uninstall the old app, then install the APK below.
+3. In the new app: Settings → Restore, and choose that file.
+
+From 1.2.0 on, updates install directly and keep your data.
 
 **New**
 - Repeating transactions (weekly, monthly, yearly) for salary, rent and subscriptions
@@ -10,6 +15,7 @@
 - Add a transaction on a chosen calendar day; "Add expense" / "Add income" when you long-press the app icon
 
 **Fixed**
+- Updates can be installed over the previous version (permanent signing key)
 - Home and Settings tabs could reopen another page instead of their own
 - Quickly tapping back or save twice could leave a blank page or record a transaction twice
 - `0,500` was read as 500 instead of 0.500

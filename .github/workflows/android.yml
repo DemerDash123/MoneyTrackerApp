@@ -108,6 +108,12 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="v${MT_VERSION_NAME}"
+          # Without the permanent key the APK is signed with a key that only exists for this run, and
+          # Android refuses to install it over any other version. That is how 1.0.0 and 1.1.0 shipped.
+          if [ -z "${MT_KEYSTORE_PATH:-}" ]; then
+            echo "::error::RELEASE_KEYSTORE_BASE64 and the other signing secrets are not set. Not publishing $TAG."
+            exit 1
+          fi
           if gh release view "$TAG" > /dev/null 2>&1; then
             echo "Release $TAG already exists - nothing to do"
             exit 0

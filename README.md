@@ -8,7 +8,7 @@ Built with **Kotlin, Jetpack Compose (Material 3) and Room**. Fully offline, no 
 
 [![Android CI](https://github.com/DemerDash123/MoneyTrackerApp/actions/workflows/android.yml/badge.svg)](https://github.com/DemerDash123/MoneyTrackerApp/actions/workflows/android.yml)
 
-**Download:** get the latest APK from [Releases](https://github.com/DemerDash123/MoneyTrackerApp/releases/latest) (Android 8.0 or newer).
+**Download:** get the latest APK from [Releases](https://github.com/DemerDash123/MoneyTrackerApp/releases/latest) (Android 8.0 or newer). Coming from 1.0.0 or 1.1.0? Back up first: see the steps in the release notes.
 
 ## Screenshots
 

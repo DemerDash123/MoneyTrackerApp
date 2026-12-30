@@ -57,6 +57,9 @@ demo_mode() {
   adb shell am broadcast -a com.android.systemui.demo -e command notifications -e visible false > /dev/null
 }
 
+# The emulator's own launcher sometimes hangs, and its "isn't responding" dialog then covers the app and
+# swallows input. Crashes of our app are still caught by the tests and by the crash-log check.
+adb shell settings put global hide_error_dialogs 1 || true
 adb shell getprop ro.build.version.release | tee "$OUT/android-version.txt"
 adb shell wm size | tee "$OUT/screen.txt"
 adb logcat -c || true

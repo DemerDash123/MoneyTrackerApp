@@ -20,6 +20,7 @@ From 1.2.0 on, updates install directly and keep your data.
 - Quickly tapping back or save twice could leave a blank page or record a transaction twice
 - `0,500` was read as 500 instead of 0.500
 - Money could stay hidden in a deleted category after editing one of its old transactions
+- Buying something from a savings goal no longer lowers the daily allowance twice
 - Arabic search now finds different spellings, Arabic digits and transaction types
 - Changing the number of decimals no longer rounds an amount when you edit something else
 - Tapping a selected chart slice clears it; amounts shrink instead of being cut off

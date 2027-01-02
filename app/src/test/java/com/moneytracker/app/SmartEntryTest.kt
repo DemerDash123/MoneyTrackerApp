@@ -70,4 +70,22 @@ class SmartEntryTest {
         b.income(100.0)
         assertEquals(u(10.0), allowance(b, 21)!!.perDay)
     }
+
+    /** Buying the thing you saved for must not shrink the daily amount a second time. */
+    @Test fun dailyAllowanceIsNotReducedByBuyingFromAGoal() {
+        val b = Books()
+        val phone = b.cat("Phone", target = 300.0)
+        b.income(500.0)
+        b.transfer(100.0, null, phone)
+        b.expense(100.0, from = phone)
+        // 500 - 100 set aside = 400, over 20 days; the phone was paid from the 100.
+        assertEquals(DailyAllowance(u(20.0), 20), allowance(b, 11))
+
+        val c = Books()
+        val laptop = c.cat("Laptop", target = 600.0)
+        c.income(600.0, to = laptop, at = c.ts(2026, 9, 1))
+        c.income(500.0)
+        c.expense(600.0, from = laptop)
+        assertEquals(DailyAllowance(u(25.0), 20), allowance(c, 11))
+    }
 }

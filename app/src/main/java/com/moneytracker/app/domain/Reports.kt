@@ -131,8 +131,10 @@ object Reports {
         val intoGoals = goals.sumOf { g ->
             Ledger.categoryStats(g.id, txs, range).let { it.totalAdded - it.transfersOut }.coerceAtLeast(0)
         }
+        // Money spent from a goal was set aside before, so it doesn't use up this month's money a second time.
+        val spentFromGoals = goals.sumOf { g -> Ledger.categoryStats(g.id, txs, range).spent }
         val outsideGoals = balances.total - goals.sumOf { balances.of(it.id) }
-        val left = minOf(month.net - intoGoals, outsideGoals)
+        val left = minOf(month.net + spentFromGoals - intoGoals, outsideGoals)
         val days = ym.lengthOfMonth() - today.dayOfMonth + 1
         return if (left < days) null else DailyAllowance(left / days, days)
     }

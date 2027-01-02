@@ -1,0 +1,5 @@
+PASS   ArabicFlowTest#arabicStatisticsAndSettingsRender
+PASS   ArabicFlowTest#incomeAllocateSpendInArabic
+PASS   ArabicFlowTest#arabicCurrencySymbolAndRepeatingTransactions
+PASS   ArabicFlowTest#arabicValidationMessages
+4 passed, 0 failed

@@ -1,0 +1,20 @@
+app/build/outputs/apk/androidTest/:
+total 12
+drwxr-xr-x 3 runner runner 4096 Jan  2 06:00 .
+drwxr-xr-x 5 runner runner 4096 Jan  2 06:02 ..
+drwxr-xr-x 2 runner runner 4096 Jan  2 06:00 debug
+
+app/build/outputs/apk/debug/:
+total 17272
+drwxr-xr-x 2 runner runner     4096 Jan  2 06:00 .
+drwxr-xr-x 5 runner runner     4096 Jan  2 06:02 ..
+-rw-r--r-- 1 runner runner 17670757 Jan  2 06:00 app-debug.apk
+-rw-r--r-- 1 runner runner      405 Jan  2 06:00 output-metadata.json
+
+app/build/outputs/apk/release/:
+total 1888
+drwxr-xr-x 3 runner runner    4096 Jan  2 06:02 .
+drwxr-xr-x 5 runner runner    4096 Jan  2 06:02 ..
+-rw-r--r-- 1 runner runner 1914402 Jan  2 06:02 app-release.apk
+drwxr-xr-x 4 runner runner    4096 Jan  2 06:02 baselineProfiles
+-rw-r--r-- 1 runner runner     711 Jan  2 06:02 output-metadata.json

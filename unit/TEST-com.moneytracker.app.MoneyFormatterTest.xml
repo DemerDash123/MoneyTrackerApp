@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.moneytracker.app.MoneyFormatterTest" tests="10" skipped="0" failures="0" errors="0" timestamp="2027-01-02T06:00:17" hostname="runnervmtxfie" time="0.016">
+  <properties/>
+  <testcase name="commaAfterZeroIsADecimalSeparator" classname="com.moneytracker.app.MoneyFormatterTest" time="0.003"/>
+  <testcase name="rejectsTooManyDecimals" classname="com.moneytracker.app.MoneyFormatterTest" time="0.001"/>
+  <testcase name="inputRoundTrips" classname="com.moneytracker.app.MoneyFormatterTest" time="0.0"/>
+  <testcase name="compactLabels" classname="com.moneytracker.app.MoneyFormatterTest" time="0.004"/>
+  <testcase name="rejectsZeroNegativeAndGarbage" classname="com.moneytracker.app.MoneyFormatterTest" time="0.0"/>
+  <testcase name="rejectsAbsurdAmounts" classname="com.moneytracker.app.MoneyFormatterTest" time="0.0"/>
+  <testcase name="acceptsArabicIndicDigits" classname="com.moneytracker.app.MoneyFormatterTest" time="0.001"/>
+  <testcase name="formatsWithConfiguredDecimals" classname="com.moneytracker.app.MoneyFormatterTest" time="0.004"/>
+  <testcase name="parsesWholeAndDecimalAmounts" classname="com.moneytracker.app.MoneyFormatterTest" time="0.001"/>
+  <testcase name="smallAxisLabelsAreNotRounded" classname="com.moneytracker.app.MoneyFormatterTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.moneytracker.app.LocalizationTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2027-01-02T06:00:17" hostname="runnervmtxfie" time="0.146">
+  <properties/>
+  <testcase name="everyArabicTextIsTranslated" classname="com.moneytracker.app.LocalizationTest" time="0.037"/>
+  <testcase name="languageSwitchChangesStringsAndDates" classname="com.moneytracker.app.LocalizationTest" time="0.073"/>
+  <testcase name="parameterisedArabicStrings" classname="com.moneytracker.app.LocalizationTest" time="0.018"/>
+  <testcase name="amountsAreIsolatedForRightToLeftText" classname="com.moneytracker.app.LocalizationTest" time="0.015"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

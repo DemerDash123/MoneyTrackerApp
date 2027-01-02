@@ -1,0 +1,11 @@
+PASS   UiFlowTest#calendarShowsTransactionsOfSelectedDay
+PASS   UiFlowTest#monthlyReportShowsTheSelectedMonthOnly
+PASS   UiFlowTest#searchAndFilterTransactions
+PASS   UiFlowTest#transferBudgetAndGoalFlows
+PASS   UiFlowTest#currentMoneyAddAndSubtract
+PASS   UiFlowTest#addIncomeAllocateAndSpendThroughUi
+PASS   UiFlowTest#deletingCategoryReturnsMoneyAndKeepsHistory
+PASS   UiFlowTest#themeAndCurrencySettings
+PASS   UiFlowTest#editAndDeleteTransactionFromHistory
+PASS   UiFlowTest#invalidInputsAreRejectedAndNothingIsSaved
+10 passed, 0 failed

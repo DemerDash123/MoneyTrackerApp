@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.moneytracker.app.BackupCodecTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2027-01-02T06:00:16" hostname="runnervmtxfie" time="0.308">
+  <properties/>
+  <testcase name="rejectsDanglingCategoryReference" classname="com.moneytracker.app.BackupCodecTest" time="0.176"/>
+  <testcase name="repeatingTransactionsAreBackedUp" classname="com.moneytracker.app.BackupCodecTest" time="0.041"/>
+  <testcase name="rejectsInvalidFiles" classname="com.moneytracker.app.BackupCodecTest" time="0.029"/>
+  <testcase name="csvEscapesAndSigns" classname="com.moneytracker.app.BackupCodecTest" time="0.047"/>
+  <testcase name="roundTripPreservesEverything" classname="com.moneytracker.app.BackupCodecTest" time="0.005"/>
+  <testcase name="backupsFromOlderVersionsStillOpen" classname="com.moneytracker.app.BackupCodecTest" time="0.008"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

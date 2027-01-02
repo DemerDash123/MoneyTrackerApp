@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.moneytracker.app.LedgerTest" tests="11" skipped="0" failures="0" errors="0" timestamp="2027-01-02T06:00:17" hostname="runnervmtxfie" time="0.039">
+  <properties/>
+  <testcase name="categoryStatsSplitMovements" classname="com.moneytracker.app.LedgerTest" time="0.008"/>
+  <testcase name="spendingFromCategoryReducesCategoryAndTotal" classname="com.moneytracker.app.LedgerTest" time="0.0"/>
+  <testcase name="allocatingDoesNotChangeTotal" classname="com.moneytracker.app.LedgerTest" time="0.0"/>
+  <testcase name="incomeIncreasesAndExpenseDecreasesTotal" classname="com.moneytracker.app.LedgerTest" time="0.004"/>
+  <testcase name="specExampleAllocationOf500" classname="com.moneytracker.app.LedgerTest" time="0.0"/>
+  <testcase name="balancesBeforeTimestampIgnoreLaterTransactions" classname="com.moneytracker.app.LedgerTest" time="0.0"/>
+  <testcase name="invariantTotalEqualsAvailablePlusCategories" classname="com.moneytracker.app.LedgerTest" time="0.0"/>
+  <testcase name="movingBetweenCategoriesDoesNotChangeTotal" classname="com.moneytracker.app.LedgerTest" time="0.0"/>
+  <testcase name="validationRejectsOverspendingAndOverAllocation" classname="com.moneytracker.app.LedgerTest" time="0.018"/>
+  <testcase name="editingRecalculatesAndDeletingReverses" classname="com.moneytracker.app.LedgerTest" time="0.001"/>
+  <testcase name="deletingAllocatedIncomeIsDetected" classname="com.moneytracker.app.LedgerTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

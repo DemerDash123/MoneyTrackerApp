@@ -1,0 +1,7 @@
+PASS   RecurringRepositoryTest#pauseSkipAndDeletedCategory
+PASS   RecurringRepositoryTest#moneyNeverStaysHiddenInADeletedCategoryAndUndoRestoresExactly
+PASS   RecurringRepositoryTest#paymentWaitsUntilThereIsEnoughMoney
+PASS   RecurringRepositoryTest#databaseFromVersion1IsUpgradedWithoutLosingData
+PASS   RecurringRepositoryTest#missedOccurrencesAreAddedOnceWithTheirOwnDates
+PASS   RecurringRepositoryTest#laterSalaryCoversEarlierRentInTheSameCheck
+6 passed, 0 failed

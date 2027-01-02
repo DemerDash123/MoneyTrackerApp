@@ -1,0 +1,11 @@
+PASS   RegressionUiTest#doubleTappingSaveRecordsOnce
+PASS   RegressionUiTest#launcherShortcutOpensTheForm
+PASS   RegressionUiTest#calendarAddsOnTheChosenDay
+PASS   RegressionUiTest#repeatingTransactionFromStartToFinish
+PASS   RegressionUiTest#searchUnderstandsArabicSpelling
+PASS   RegressionUiTest#doubleTappingBackNeverLeavesABlankScreen
+PASS   RegressionUiTest#deletedTransactionCanBeUndoneAndAddedAgain
+PASS   RegressionUiTest#suggestionFillsDescriptionAndCategory
+PASS   RegressionUiTest#homeTabReturnsHomeAfterOpeningAnotherTabFromACard
+PASS   RegressionUiTest#deletingACategoryTellsWhereTheMoneyWent
+10 passed, 0 failed
